@@ -8,6 +8,7 @@
     start: $('#startBtn'),
     stop: $('#stopBtn'),
     exportBtn: $('#exportBtn'),
+    banner: $('#banner'),
     phase: $('#phase'),
     collection: $('#collection'),
     page: $('#page'),
@@ -37,6 +38,15 @@
     if (els.eta) els.eta.textContent = 'eta: —';
   }
 
+  function showBanner(text, type = 'info') {
+    if (!els.banner) return;
+    els.banner.textContent = text || '';
+    els.banner.className = `banner ${type}`;
+    els.banner.hidden = !text;
+  }
+
+  function clearBanner() { showBanner('', 'info'); }
+
   function pushLog(line) {
     const now = new Date();
     const ts = now.toLocaleTimeString();
@@ -64,7 +74,15 @@
     }
   }
 
+  function setButtons(phase) {
+    const active = phase === 'scanning' || phase === 'exporting';
+    if (els.start) els.start.disabled = active;
+    if (els.stop) els.stop.disabled = !active;
+    if (els.exportBtn) els.exportBtn.disabled = active; // prevent export mid-scan
+  }
+
   function setStatus({ phase, collection, pageIndex, totalPages, gamesIndexed, uniqueGames, message }) {
+    setButtons(phase);
     if (phase) els.phase.textContent = phase;
     if (collection !== undefined) els.collection.textContent = collection || '-';
 

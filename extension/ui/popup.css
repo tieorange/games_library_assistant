@@ -13,6 +13,18 @@ h1 {
   font-size: 16px;
 }
 
+.header { display: flex; align-items: center; gap: 8px; }
+.app-icon { width: 20px; height: 20px; border-radius: 4px; }
+
+.banner {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.banner.error { background: #fde8e7; border: 1px solid #f5b5b1; color: #8b0000; }
+.banner.info { background: #e7f3ff; border: 1px solid #b7d3ff; color: #003a75; }
+
 .container { display: flex; flex-direction: column; gap: 10px; }
 
 .controls { display: flex; gap: 8px; }
@@ -23,8 +35,10 @@ h1 {
   border: 1px solid #ccc;
   background: #f7f7f7;
   cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
 }
 .controls button:hover { background: #eee; }
+.controls button:disabled { opacity: 0.5; cursor: default; }
 
 .status {
   border: 1px solid #e5e5ea;

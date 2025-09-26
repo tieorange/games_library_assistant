@@ -12,6 +12,18 @@ h1 {
   font-size: 18px;
 }
 
+.header { display: flex; align-items: center; gap: 8px; }
+.app-icon { width: 24px; height: 24px; border-radius: 4px; }
+
+.banner {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  margin: 8px 0 10px 0;
+}
+.banner.error { background: #fde8e7; border: 1px solid #f5b5b1; color: #8b0000; }
+.banner.info { background: #e7f3ff; border: 1px solid #b7d3ff; color: #003a75; }
+
 h2 {
   margin: 16px 0 8px 0;
   font-size: 14px;
@@ -61,4 +73,14 @@ input[type="number"] {
   min-height: 18px;
   color: #555;
   font-size: 12px;
+}
+
+input.is-invalid {
+  border-color: #e53935 !important;
+  background: #fff6f6;
+}
+.invalid-msg {
+  color: #b00020;
+  font-size: 11px;
+  margin-top: 2px;
 }

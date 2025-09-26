@@ -15,12 +15,21 @@
     saveBtn: $('#saveBtn'),
     resetBtn: $('#resetBtn'),
     clearBtn: $('#clearBtn'),
-    status: $('#status')
+    testBtn: $('#testBtn'),
+    status: $('#status'),
+    banner: $('#banner')
   };
 
   function setStatus(text, ok = true) {
     els.status.textContent = text || '';
     els.status.style.color = ok ? '#555' : '#b00020';
+  }
+
+  function showBanner(text, type = 'info') {
+    if (!els.banner) return;
+    els.banner.textContent = text || '';
+    els.banner.className = `banner ${type}`;
+    els.banner.hidden = !text;
   }
 
   function readCollectionsFromUI() {
@@ -55,8 +64,32 @@
     }
   }
 
+  function validateInputs() {
+    let ok = true;
+    const t = Number(els.throttleMs.value || 400);
+    if (!Number.isFinite(t) || t < 0 || t > 10000) {
+      ok = false;
+      els.throttleMs.classList.add('is-invalid');
+    } else {
+      els.throttleMs.classList.remove('is-invalid');
+    }
+    const mc = Number(els.maxConcurrency.value || 2);
+    if (!Number.isFinite(mc) || mc < 1 || mc > 10) {
+      ok = false;
+      els.maxConcurrency.classList.add('is-invalid');
+    } else {
+      els.maxConcurrency.classList.remove('is-invalid');
+    }
+    return ok;
+  }
+
   async function save() {
     try {
+      if (!validateInputs()) {
+        showBanner('Please correct highlighted fields', 'error');
+        setStatus('Validation errors', false);
+        return;
+      }
       const next = {
         collections: readCollectionsFromUI(),
         deepScan: !!els.deepScan.checked,
@@ -64,9 +97,11 @@
         maxConcurrency: Math.max(1, Number(els.maxConcurrency.value || 2))
       };
       await STORAGE.setOptions(next);
+      showBanner('Saved', 'info');
       setStatus('Saved');
     } catch (e) {
       console.error(e);
+      showBanner('Failed to save options', 'error');
       setStatus('Failed to save', false);
     }
   }
@@ -87,12 +122,38 @@
 
   async function clearIndexedData() {
     try {
-      // Ask background to clear and emit a status event
       chrome.runtime.sendMessage({ type: MSG.Commands.CLEAR_DATA });
+      showBanner('Requested data clear', 'info');
       setStatus('Requested data clear');
     } catch (e) {
       console.error(e);
+      showBanner('Failed to clear indexed data', 'error');
       setStatus('Failed to clear', false);
+    }
+  }
+
+  async function testDownload() {
+    try {
+      await new Promise((resolve, reject) => {
+        chrome.downloads.download(
+          {
+            url: 'data:text/plain;charset=utf-8,' + encodeURIComponent('PSN Library Assistant download test'),
+            filename: 'psn_download_test.txt',
+            saveAs: false
+          },
+          (id) => {
+            const err = chrome.runtime.lastError;
+            if (err) reject(err);
+            else resolve(id);
+          }
+        );
+      });
+      showBanner('Download permission OK (check your downloads)', 'info');
+      setStatus('Download test succeeded');
+    } catch (e) {
+      console.error(e);
+      showBanner('Download test failed. Check Chrome download permissions.', 'error');
+      setStatus('Download test failed', false);
     }
   }
 
@@ -100,6 +161,11 @@
     els.saveBtn.addEventListener('click', save);
     els.resetBtn.addEventListener('click', resetDefaults);
     els.clearBtn.addEventListener('click', clearIndexedData);
+    if (els.testBtn) els.testBtn.addEventListener('click', testDownload);
+
+    // Live validation hints
+    els.throttleMs.addEventListener('input', validateInputs);
+    els.maxConcurrency.addEventListener('input', validateInputs);
   }
 
   function bootstrap() {
