@@ -16,11 +16,33 @@
     </div>
 
     <div class="status">
-      <div><strong>Phase:</strong> <span id="phase">idle</span></div>
+      <div class="row">
+        <strong>Phase:</strong> <span id="phase">idle</span>
+        <span class="dot" id="heartbeat" title="heartbeat"></span>
+      </div>
       <div><strong>Collection:</strong> <span id="collection">-</span></div>
       <div><strong>Page:</strong> <span id="page">0 / ?</span></div>
+      <div><strong>Indexed:</strong> <span id="indexed">0</span></div>
       <div><strong>Unique games:</strong> <span id="uniqueGames">0</span></div>
+
+      <div class="progress">
+        <div class="bar" id="bar"></div>
+        <div class="label" id="progressLabel">0%</div>
+      </div>
+
       <div class="message" id="message"></div>
+      <div class="meta">
+        <span id="elapsed">elapsed: 0s</span>
+        <span id="eta" class="muted">eta: —</span>
+      </div>
+    </div>
+
+    <div class="log">
+      <div class="log-header">
+        <strong>Activity</strong>
+        <button id="clearLogBtn" class="small">Clear</button>
+      </div>
+      <div class="log-body" id="log"></div>
     </div>
 
     <div class="options-hint">

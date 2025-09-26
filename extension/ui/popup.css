@@ -36,7 +36,48 @@ h1 {
   gap: 6px;
   font-size: 12px;
 }
+.status .row { display: flex; align-items: center; gap: 8px; }
 .status strong { font-weight: 600; }
+
+.dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #bbb;
+  display: inline-block;
+  animation: pulse 1.2s infinite ease-in-out;
+}
+@keyframes pulse {
+  0% { opacity: 0.3; background: #bbb; }
+  50% { opacity: 1; background: #34c759; }
+  100% { opacity: 0.3; background: #bbb; }
+}
+
+.progress {
+  position: relative;
+  height: 10px;
+  background: repeating-linear-gradient(
+    45deg,
+    #eee,
+    #eee 8px,
+    #f7f7f7 8px,
+    #f7f7f7 16px
+  );
+  border: 1px solid #e5e5ea;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.progress .bar {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #007aff, #0a84ff);
+  transition: width 0.25s ease;
+}
+.progress .label {
+  position: absolute;
+  top: -18px;
+  right: 0;
+  font-size: 11px;
+  color: #666;
+}
 
 .message {
   margin-top: 4px;
@@ -45,6 +86,29 @@ h1 {
   word-break: break-word;
 }
 
+.meta { display: flex; gap: 12px; font-size: 11px; color: #666; }
+.meta .muted { opacity: 0.8; }
+
+.log {
+  border: 1px solid #e5e5ea;
+  border-radius: 8px;
+  background: #fff;
+  display: grid;
+  grid-template-rows: auto 120px;
+}
+.log-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; font-size: 12px; background: #fafafa; border-bottom: 1px solid #eee;
+}
+.small { font-size: 11px; padding: 3px 6px; border: 1px solid #ddd; background: #f7f7f7; border-radius: 4px; cursor: pointer; }
+.small:hover { background: #eee; }
+.log-body {
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
 .options-hint {
   font-size: 11px;
   color: #666;

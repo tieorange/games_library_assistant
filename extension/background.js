@@ -293,6 +293,10 @@ async function runScan() {
           message: `Scanning ${collection} page ${pageIndex}`
         });
 
+        // Prepare waiter for results BEFORE navigating (handles early content messages)
+        try { console.log('[BG] arming waiter for', collection, pageIndex); } catch(_) {}
+        const waiter = waitForPageResult(collection, pageIndex, Math.max(6000, (options.throttleMs || 400) * 5));
+
         // Navigate
         const url = buildCollectionUrl(collection, pageIndex);
         try { console.log('[BG] navigating to', url); } catch(_) {}
@@ -305,7 +309,7 @@ async function runScan() {
 
         // Wait for this page's results from content script (with timeout fallback)
         try { console.log('[BG] waiting for page result', collection, pageIndex); } catch(_) {}
-        const { newCount } = await waitForPageResult(collection, pageIndex, Math.max(6000, (options.throttleMs || 400) * 5));
+        const { newCount } = await waiter;
         try { console.log('[BG] page waiter resolved', collection, pageIndex, 'newCount', newCount); } catch(_) {}
 
         // Stop conditions

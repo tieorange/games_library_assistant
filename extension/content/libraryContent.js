@@ -322,6 +322,16 @@
         games
       };
 
+      // Prevent duplicate sends on the same page (Next.js soft navigations etc.)
+      try {
+        const flagKey = String(location.pathname || '') + '::' + String(pageIndex);
+        if (window.__PSN_PAGE_SENT === flagKey) {
+          console.log('[CS] duplicate page, skipping send', flagKey);
+          return;
+        }
+        window.__PSN_PAGE_SENT = flagKey;
+      } catch (_) {}
+
       try { console.log('[CS] sending PAGE_RESULTS', collection, 'page', pageIndex, 'games', games.length); } catch(_) {}
       send(payload);
     } catch (e) {
