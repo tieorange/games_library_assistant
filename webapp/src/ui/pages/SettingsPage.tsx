@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { getSettings, saveSettings } from '../../application/settings'
+import { getSettings, saveSettings, testOpenAIKey } from '../../application/settings'
 import { useToast } from '../state/toast'
 import { EMBEDDING_MODELS, REASONING_MODELS } from '../../infrastructure/config/models'
 import { gamesRepo } from '../../infrastructure/repositories/gamesRepo'
@@ -12,6 +12,7 @@ import { normalizeApiKey, isValidApiKey } from '../../infrastructure/openai/clie
 export function SettingsPage() {
   const toast = useToast()
   const [apiKey, setApiKey] = useState('')
+  const [showKey, setShowKey] = useState(false)
   const [embeddingModel, setEmbeddingModel] = useState<string>(EMBEDDING_MODELS[0] as string)
   const [reasoningModel, setReasoningModel] = useState<string>(REASONING_MODELS[0] as string)
   const [pending, setPending] = useState(0)
@@ -19,6 +20,7 @@ export function SettingsPage() {
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
   const [apiKeyError, setApiKeyError] = useState<string | null>(null)
   const [extracted, setExtracted] = useState(false)
+  const [testing, setTesting] = useState(false)
 
   async function refreshSettingsAndPending() {
     const s = await getSettings()
@@ -82,29 +84,48 @@ export function SettingsPage() {
     }
   }
 
+  async function testKey() {
+    try {
+      setTesting(true)
+      const res = await testOpenAIKey()
+      if (res.ok) toast.push({ kind: 'success', text: 'API key works' })
+      else toast.push({ kind: 'error', text: res.message || 'API key test failed' })
+    } finally {
+      setTesting(false)
+    }
+  }
+
   return (
     <form onSubmit={onSave} className="max-w-xl flex flex-col gap-4">
       <div>
         <label className="block text-sm font-medium mb-1">OpenAI API Key</label>
-        <input
-          type="password"
-          value={apiKey}
-          onChange={(e: any) => {
-            setExtracted(false)
-            setApiKeyError(null)
-            const raw = (e.target.value as string) || ''
-            const normalized = normalizeApiKey(raw)
-            if (raw && normalized !== raw.trim() && isValidApiKey(normalized)) {
-              setExtracted(true)
-              setApiKey(normalized)
-            } else {
-              setApiKey(raw)
-            }
-          }}
-          className="w-full border rounded px-3 py-2"
-          placeholder="sk-..."
-          autoComplete="new-password"
-        />
+        <div className="flex gap-2">
+          <input
+            type={showKey ? 'text' : 'password'}
+            value={apiKey}
+            onChange={(e: any) => {
+              setExtracted(false)
+              setApiKeyError(null)
+              const raw = (e.target.value as string) || ''
+              const normalized = normalizeApiKey(raw)
+              if (raw && normalized !== raw.trim() && isValidApiKey(normalized)) {
+                setExtracted(true)
+                setApiKey(normalized)
+              } else {
+                setApiKey(raw)
+              }
+            }}
+            className="w-full border rounded px-3 py-2"
+            placeholder="sk-..."
+            autoComplete="new-password"
+          />
+          <button type="button" onClick={() => setShowKey((s: boolean) => !s)} className="px-3 py-2 rounded border">
+            {showKey ? 'Hide' : 'Show'}
+          </button>
+          <button type="button" onClick={testKey} disabled={testing} className="px-3 py-2 rounded border">
+            {testing ? 'Testing…' : 'Test API key'}
+          </button>
+        </div>
         {!apiKey && <div className="text-xs text-red-600 mt-1">Required for embeddings and queries.</div>}
         {extracted && <div className="text-xs text-gray-600 mt-1">Extracted key from pasted content</div>}
         {apiKeyError && <div className="text-xs text-red-600 mt-1">{apiKeyError}</div>}
@@ -119,6 +140,7 @@ export function SettingsPage() {
           >
             {EMBEDDING_MODELS.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
+          <div className="text-xs text-gray-500 mt-1">Default is fine for most libraries.</div>
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Reasoning Model</label>
@@ -129,6 +151,7 @@ export function SettingsPage() {
           >
             {REASONING_MODELS.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
+          <div className="text-xs text-gray-500 mt-1">Lower temperature and JSON mode are enforced.</div>
         </div>
       </div>
 

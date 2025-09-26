@@ -5,6 +5,25 @@ import { useLiveCounts } from '../hooks/useLiveCounts'
 import { getSettings } from '../../application/settings'
 import { ensureEmbeddingsForAll } from '../../application/embeddingIndex'
 import { isValidApiKey } from '../../infrastructure/openai/client'
+import { Card } from '../components/Card'
+import { ScoreBar } from '../components/ScoreBar'
+import { Progress } from '../components/Progress'
+
+function highlight(text: string, query: string): React.ReactNode {
+  const q = query.trim().toLowerCase()
+  if (!q) return text
+  const tokens = Array.from(new Set(q.split(/\s+/).filter(Boolean)))
+  if (!tokens.length) return text
+  const re = new RegExp(`(${tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'ig')
+  const parts = text.split(re)
+  return parts.map((p, i) =>
+    re.test(p) ? (
+      <mark key={i} className="bg-yellow-200 dark:bg-yellow-800 rounded px-0.5">{p}</mark>
+    ) : (
+      <span key={i}>{p}</span>
+    )
+  )
+}
 
 export function QueryPage() {
   const toast = useToast()
@@ -17,6 +36,18 @@ export function QueryPage() {
   const [invalidKey, setInvalidKey] = useState(false)
   const [indexing, setIndexing] = useState(false)
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
+  const [meta, setMeta] = useState<{
+    kRequested: number; kUsed: number; embeddingsCount: number; matchesTotal: number; mappedCount: number; unmappedCount: number; elapsedMs: number; useAll: boolean
+  } | null>(null)
+
+  const [useAll, setUseAll] = useState<boolean>(() => {
+    const v = localStorage.getItem('query_use_all')
+    return v === null ? true : v === '1'
+  })
+
+  useEffect(() => {
+    localStorage.setItem('query_use_all', useAll ? '1' : '0')
+  }, [useAll])
 
   useEffect(() => {
     ;(async () => {
@@ -25,11 +56,12 @@ export function QueryPage() {
     })()
   }, [])
 
+
   async function onRun() {
     try {
       setLoading(true)
-      const Kclamped = Math.max(1, Math.min(100, k))
-      const out = await runQuery(q, Kclamped)
+      setMeta(null)
+      const out = await runQuery(q, Math.max(1, Math.min(100, k)), { useAll })
       if (!out.ok) {
         if (out.code === 'NO_API_KEY') {
           toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
@@ -43,7 +75,8 @@ export function QueryPage() {
         }
         return
       }
-      setResults(out.results)
+      setResults(out.matches)
+      setMeta(out.meta)
       setInvalidKey(false)
     } catch (e: any) {
       console.error(e)
@@ -78,20 +111,35 @@ export function QueryPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex flex-col gap-3 rounded-md border p-3 bg-white dark:bg-gray-900">
         <input className="flex-1 border rounded px-3 py-2" placeholder="What do you want to play?" value={q} onChange={(e: any) => setQ(e.target.value)} />
-        <input type="number" min={1} max={100} value={k} onChange={(e: any) => setK(Number(e.target.value))} className="w-24 border rounded px-3 py-2"/>
-        <button onClick={onRun} disabled={!canRun} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50 flex items-center gap-2">
-          {loading && (
-            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-            </svg>
+        <div className="flex items-center gap-3">
+          <label className="text-sm flex items-center gap-2">
+            <input type="checkbox" checked={useAll} onChange={(e: any) => setUseAll(e.target.checked)} />
+            Use all embeddings
+          </label>
+          {!useAll && (
+            <>
+              <label className="text-sm w-24">K: {k}</label>
+              <input type="range" min={1} max={100} value={k} onChange={(e: any) => setK(Number(e.target.value))} className="flex-1"/>
+            </>
           )}
-          <span>{loading ? 'Running' : 'Run'}</span>
-        </button>
+          <button onClick={onRun} disabled={!canRun} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50 flex items-center gap-2">
+            {loading && (
+              <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+            )}
+            <span>{loading ? 'Running' : 'Run'}</span>
+          </button>
+        </div>
+        {useAll ? (
+          <div className="text-xs text-gray-600 dark:text-gray-300">We’ll use all {counts.embeddings} embeddings.</div>
+        ) : (
+          <div className="text-xs text-gray-600 dark:text-gray-300">We’ll use up to {Math.min(k, counts.embeddings)} candidates from your available embeddings.</div>
+        )}
       </div>
-      <div className="text-xs text-gray-600">We’ll use up to {Math.min(k, counts.embeddings)} candidates from your available embeddings.</div>
 
       {hasKey === false && (
         <div className="text-sm text-red-600">
@@ -106,28 +154,44 @@ export function QueryPage() {
         </div>
       )}
 
-      {hasKey && counts.games > 0 && counts.embeddings === 0 && (
-        <div className="flex items-center gap-2">
-          <div className="text-sm text-yellow-700">No embeddings yet. Build them now?</div>
+      {indexing && <Progress value={progress.embedded} max={Math.max(1, progress.total)} label="Building embeddings…" />}
+
+      {hasKey && counts.games > 0 && counts.embeddings === 0 && !indexing && (
+        <div className="flex items-center gap-2 rounded border p-3 bg-amber-50 dark:bg-amber-900/20">
+          <div className="text-xl">🧱</div>
+          <div className="text-sm text-yellow-700 dark:text-amber-300 flex-1">
+            No embeddings yet. Build them now?
+          </div>
           <button onClick={indexNow} disabled={indexing || invalidKey} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
-            {indexing ? `Indexing ${progress.embedded}/${progress.total}` : 'Index now'}
+            Index now
           </button>
+        </div>
+      )}
+
+      {meta && results.length > 0 && (
+        <div className="text-xs text-gray-700 dark:text-gray-300 space-y-0.5">
+          <div className="font-medium">{meta.mappedCount} matches</div>
+          <div>
+            Used {meta.kUsed} of {meta.embeddingsCount} embeddings • {meta.matchesTotal} model matches
+            {meta.unmappedCount > 0 && <> • {meta.unmappedCount} unmatched filtered</>}
+          </div>
         </div>
       )}
 
       <div className="text-xs text-gray-500">Note: Some images may fail to load due to source CORS; this does not affect results.</div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {results.map((r: any) => (
-          <div key={r.game.id} className="bg-white border rounded overflow-hidden flex gap-3 p-3">
-            {r.game.imageUrl ? <img src={r.game.imageUrl} alt={r.game.title} className="w-16 h-16 object-cover rounded" referrerPolicy="no-referrer" /> : <div className="w-16 h-16 bg-gray-200 rounded"/>}
-            <div className="min-w-0">
-              <div className="font-semibold truncate">{r.game.title}</div>
-              <div className="text-xs text-gray-600">Score: {r.score.toFixed(3)}</div>
-              <div className="text-xs text-gray-700 truncate">{r.reason}</div>
-              {r.game.storeUrl && <a href={r.game.storeUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline">Store</a>}
-            </div>
-          </div>
+          <Card
+            key={r.game.id}
+            title={r.game.title}
+            imageUrl={r.game.imageUrl}
+            platform={r.game.platform}
+            storeUrl={r.game.storeUrl}
+            tags={r.game.details?.genres || r.game.tags}
+            right={<div className="w-28"><ScoreBar value={r.score} /></div>}
+            footer={<div className="truncate">{highlight(r.reason, q)}</div>}
+          />
         ))}
       </div>
     </div>

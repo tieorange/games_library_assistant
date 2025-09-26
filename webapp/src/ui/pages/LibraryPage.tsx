@@ -9,24 +9,41 @@ import { settingsRepo } from '../../infrastructure/repositories/settingsRepo'
 import { embeddingsRepo } from '../../infrastructure/repositories/embeddingsRepo'
 import { buildGameText } from '../../domain/text'
 import { sha256Hex } from '../../infrastructure/vector/text'
+import { Chip } from '../components/Chip'
+import { Select } from '../components/Select'
+import { Card } from '../components/Card'
+import { Progress } from '../components/Progress'
+import { Skeleton } from '../components/Skeleton'
+import type { Game } from '../../domain/types'
+
+type SortKey = 'title' | 'lastPlayed_desc' | 'purchased_desc'
 
 export function LibraryPage() {
   const toast = useToast()
   const [loading, setLoading] = useState(false)
   const [list, setList] = useState<Awaited<ReturnType<typeof gamesRepo.getAll>>>([])
-  const [filter, setFilter] = useState('')
+  const [platform, setPlatform] = useState<'All' | 'PS5' | 'PS4'>('All')
+  const [psPlusOnly, setPsPlusOnly] = useState(false)
+  const [sort, setSort] = useState<SortKey>('title')
   const counts = useLiveCounts()
   const [indexing, setIndexing] = useState(false)
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
   const [pending, setPending] = useState(0)
   const [invalidKey, setInvalidKey] = useState(false)
 
-  const filtered = useMemo(() => {
-    const q = filter.toLowerCase()
-    return list.filter(g =>
-      (g.title + ' ' + g.tags.join(' ') + ' ' + (g.details?.genres?.join(' ') ?? '')).toLowerCase().includes(q)
-    )
-  }, [list, filter])
+  const shown = useMemo(() => {
+    let arr = list.slice()
+    if (platform !== 'All') arr = arr.filter(g => g.platform === platform)
+    if (psPlusOnly) arr = arr.filter(g => g.psPlus)
+    if (sort === 'title') {
+      arr.sort((a, b) => a.title.localeCompare(b.title))
+    } else if (sort === 'lastPlayed_desc') {
+      arr.sort((a, b) => (b.lastPlayed || '').localeCompare(a.lastPlayed || ''))
+    } else if (sort === 'purchased_desc') {
+      arr.sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''))
+    }
+    return arr
+  }, [list, platform, psPlusOnly, sort])
 
   const loadList = async () => setList(await gamesRepo.getAll())
 
@@ -72,7 +89,6 @@ export function LibraryPage() {
       const res = await importPayload(json)
       await loadList()
       toast.push({ kind: 'success', text: `Imported ${res.upserted} games; embeddings computed: ${res.embedded}` })
-      // Kick off indexing (progress UI) if there are still pending items
       const s = await settingsRepo.get()
       if (s.apiKey) {
         await rebuildEmbeddings()
@@ -92,43 +108,90 @@ export function LibraryPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-sm text-gray-600">Games: {counts.games} | Embeddings: {counts.embeddings}</div>
-        <input className="border rounded px-3 py-2 w-64" placeholder="Filter by text" value={filter} onChange={(e: any) => setFilter(e.target.value)} />
+      {/* Controls */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip label="All" active={platform === 'All'} onClick={() => setPlatform('All')} />
+          <Chip label="PS5" active={platform === 'PS5'} onClick={() => setPlatform('PS5')} />
+          <Chip label="PS4" active={platform === 'PS4'} onClick={() => setPlatform('PS4')} />
+          <Chip label="PS Plus" active={psPlusOnly} onClick={() => setPsPlusOnly((v: boolean) => !v)} />
+          <div className="ml-auto">
+            <Select
+              label="Sort"
+              value={sort}
+              onChange={v => setSort(v as SortKey)}
+              options={[
+                { label: 'Title A–Z', value: 'title' },
+                { label: 'Last Played (desc)', value: 'lastPlayed_desc' },
+                { label: 'Purchased (desc)', value: 'purchased_desc' },
+              ]}
+            />
+          </div>
+        </div>
+
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-2">
+          <FileDrop onFile={handleFile} />
+          {pending > 0 && (
+            <button
+              onClick={rebuildEmbeddings}
+              disabled={indexing || invalidKey}
+              className="px-3 py-2 rounded bg-amber-600 text-white disabled:opacity-50"
+            >
+              {indexing ? `Indexing ${progress.embedded}/${progress.total}` : `Rebuild embeddings (${pending})`}
+            </button>
+          )}
+          <div className="ml-auto text-xs text-gray-600 dark:text-gray-400">
+            Games: {counts.games} • Embeddings: {counts.embeddings}
+          </div>
+        </div>
+
+        {invalidKey && (
+          <div className="flex items-center gap-2 text-red-600">
+            <div className="text-sm">Invalid OpenAI API key. Update it in Settings.</div>
+            <a href="/settings" className="px-3 py-1 rounded bg-blue-600 text-white">Fix in Settings</a>
+          </div>
+        )}
+        {indexing && (
+          <Progress value={progress.embedded} max={Math.max(1, progress.total)} label="Building embeddings…" />
+        )}
       </div>
-
-      {invalidKey && (
-        <div className="flex items-center gap-2 text-red-600">
-          <div className="text-sm">Invalid OpenAI API key. Update it in Settings.</div>
-          <a href="/settings" className="px-3 py-1 rounded bg-blue-600 text-white">Fix in Settings</a>
-        </div>
-      )}
-
-      {pending > 0 && (
-        <div className="flex items-center gap-2">
-          <div className="text-sm text-yellow-700">Embeddings missing/stale for {pending} games.</div>
-          <button onClick={rebuildEmbeddings} disabled={indexing || invalidKey} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
-            {indexing ? `Indexing ${progress.embedded}/${progress.total}` : 'Rebuild embeddings'}
-          </button>
-        </div>
-      )}
 
       <div className="text-xs text-gray-500">Note: Some images may fail to load due to source CORS; this does not affect functionality.</div>
 
-      <FileDrop onFile={handleFile} />
-      {loading && <div className="text-sm text-gray-600">Processing... This may take a while.</div>}
+      {/* Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {filtered.map((g: any) => (
-          <div key={g.id} className="bg-white border rounded overflow-hidden flex gap-3 p-3">
-            {g.imageUrl ? <img src={g.imageUrl} alt={g.title} className="w-16 h-16 object-cover rounded" referrerPolicy="no-referrer" /> : <div className="w-16 h-16 bg-gray-200 rounded"/>}
-            <div className="min-w-0">
-              <div className="font-semibold truncate">{g.title}</div>
-              <div className="text-xs text-gray-600">{g.platform} · {g.librarySource} · {g.mediaType}{g.psPlus ? ' · PS Plus' : ''}</div>
-              <div className="text-xs text-gray-700 truncate">{g.details?.genres?.join(', ')}</div>
-              {g.storeUrl && <a href={g.storeUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline">Store</a>}
+        {(loading || indexing) &&
+          Array.from({ length: 6 }).map((_, i) => (
+            <div key={'sk' + i} className="border border-gray-200 dark:border-gray-700 rounded-lg p-3">
+              <div className="flex gap-3">
+                <Skeleton className="w-20 h-20 rounded" />
+                <div className="flex-1 min-w-0">
+                  <Skeleton className="h-4 w-2/3 mb-2" />
+                  <Skeleton className="h-3 w-1/2 mb-1" />
+                  <Skeleton className="h-3 w-1/3" />
+                </div>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        {!loading &&
+          !indexing &&
+          shown.map((g: Game) => (
+            <Card
+              key={g.id}
+              title={g.title}
+              imageUrl={g.imageUrl}
+              platform={g.platform}
+              storeUrl={g.storeUrl}
+              tags={g.details?.genres || g.tags}
+              footer={
+                <span className="text-xs">
+                  {g.librarySource} · {g.mediaType}
+                  {g.psPlus ? ' · PS Plus' : ''}
+                </span>
+              }
+            />
+          ))}
       </div>
     </div>
   )
