@@ -19,3 +19,7 @@ export function useLiveCounts(intervalMs = 1500) {
 
   return { games, embeddings }
 }
+export async function refreshCounts(): Promise<{ games: number, embeddings: number }> {
+  const [gc, ec] = await Promise.all([gamesRepo.count(), embeddingsRepo.count()])
+  return { games: gc, embeddings: ec }
+}

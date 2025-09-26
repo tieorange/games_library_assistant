@@ -3,6 +3,7 @@ import { strictJsonMatchesSchema } from '../../domain/validation'
 
 const EMB_URL = 'https://api.openai.com/v1/embeddings'
 const CHAT_URL = 'https://api.openai.com/v1/chat/completions'
+const DEBUG = false
 
 export function normalizeApiKey(input: string): string {
   const trimmed = (input || '').trim().replace(/\s+/g, ' ')
@@ -95,12 +96,70 @@ export async function chatStrictJSON(system: string, user: string): Promise<Matc
   const data = await res.json()
   const content = data.choices?.[0]?.message?.content
   if (!content) throw new Error('Empty response from model')
+
+  // Try to parse JSON with fallbacks for common wrapper formats
+  let obj: any
   try {
-    const parsed = JSON.parse(content)
-    const result = strictJsonMatchesSchema.parse(parsed)
-    return result
-  } catch (e) {
-    console.error('Raw model content (invalid JSON?):', content)
-    throw new Error('Model returned malformed JSON')
+    obj = JSON.parse(content)
+  } catch {
+    // Attempt to strip markdown code fences and extract JSON object/array
+    let cleaned = content.trim()
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
+    }
+    const objStart = cleaned.indexOf('{')
+    const objEnd = cleaned.lastIndexOf('}')
+    const arrStart = cleaned.indexOf('[')
+    const arrEnd = cleaned.lastIndexOf(']')
+    const candidate =
+      (objStart !== -1 && objEnd !== -1 && objEnd > objStart)
+        ? cleaned.slice(objStart, objEnd + 1)
+        : (arrStart !== -1 && arrEnd !== -1 && arrEnd > arrStart)
+          ? cleaned.slice(arrStart, arrEnd + 1)
+          : ''
+    try {
+      obj = JSON.parse(candidate)
+    } catch {
+      if (DEBUG) console.warn('Raw model content (invalid JSON):', content)
+      throw new Error('Model returned malformed JSON')
+    }
   }
+
+  // Validate against strict schema
+  const direct = strictJsonMatchesSchema.safeParse(obj)
+  if (direct.success) return direct.data
+
+  // Coerce common alternative shapes into expected schema (robustness)
+  const altList =
+    (Array.isArray(obj?.matches) ? obj.matches :
+    Array.isArray(obj?.top_games) ? obj.top_games :
+    Array.isArray(obj?.results) ? obj.results :
+    Array.isArray(obj?.recommendations) ? obj.recommendations :
+    Array.isArray(obj?.games) ? obj.games :
+    Array.isArray(obj?.items) ? obj.items :
+    null) as any[] | null
+
+  if (altList) {
+    const mapped = altList.map((it: any) => ({
+      id: it?.id ?? it?.gameId ?? it?.game?.id ?? '',
+      score: typeof it?.score === 'number'
+        ? it.score
+        : (typeof it?.similarity === 'number' ? it.similarity : 0),
+      reason: typeof it?.reason === 'string'
+        ? it.reason
+        : (typeof it?.facts === 'string'
+          ? it.facts
+          : (typeof it?.title === 'string' ? it.title : ''))
+    })).filter((m: any) => typeof m.id === 'string' && m.id.length > 0)
+
+    const coerced = { matches: mapped }
+    const coercedParsed = strictJsonMatchesSchema.safeParse(coerced)
+    if (coercedParsed.success) {
+      if (DEBUG) console.debug('Coerced model JSON to expected schema')
+      return coercedParsed.data
+    }
+  }
+
+  if (DEBUG) console.warn('Model JSON failed schema validation:', obj)
+  throw new Error('Model returned malformed JSON')
 }

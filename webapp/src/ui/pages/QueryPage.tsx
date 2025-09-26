@@ -4,6 +4,7 @@ import { useToast } from '../state/toast'
 import { useLiveCounts } from '../hooks/useLiveCounts'
 import { getSettings } from '../../application/settings'
 import { ensureEmbeddingsForAll } from '../../application/embeddingIndex'
+import { isValidApiKey } from '../../infrastructure/openai/client'
 
 export function QueryPage() {
   const toast = useToast()
@@ -20,15 +21,15 @@ export function QueryPage() {
   useEffect(() => {
     ;(async () => {
       const s = await getSettings()
-      setHasKey(!!s.apiKey)
+      setHasKey(isValidApiKey(s.apiKey || ''))
     })()
   }, [])
 
   async function onRun() {
     try {
       setLoading(true)
-      const K = Math.max(10, Math.min(100, k))
-      const out = await runQuery(q, K)
+      const Kclamped = Math.max(1, Math.min(100, k))
+      const out = await runQuery(q, Kclamped)
       if (!out.ok) {
         if (out.code === 'NO_API_KEY') {
           toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
@@ -43,6 +44,7 @@ export function QueryPage() {
         return
       }
       setResults(out.results)
+      setInvalidKey(false)
     } catch (e: any) {
       console.error(e)
       toast.push({ kind: 'error', text: e.message || 'Query failed' })
@@ -72,15 +74,24 @@ export function QueryPage() {
     }
   }
 
-  const runDisabled = loading || hasKey === false || invalidKey
+  const canRun = !!hasKey && counts.embeddings > 0 && q.trim().length > 0 && !loading
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row gap-2">
         <input className="flex-1 border rounded px-3 py-2" placeholder="What do you want to play?" value={q} onChange={(e: any) => setQ(e.target.value)} />
-        <input type="number" min={10} max={100} value={k} onChange={(e: any) => setK(Number(e.target.value))} className="w-24 border rounded px-3 py-2"/>
-        <button onClick={onRun} disabled={runDisabled} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50">Run</button>
+        <input type="number" min={1} max={100} value={k} onChange={(e: any) => setK(Number(e.target.value))} className="w-24 border rounded px-3 py-2"/>
+        <button onClick={onRun} disabled={!canRun} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50 flex items-center gap-2">
+          {loading && (
+            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+          )}
+          <span>{loading ? 'Running' : 'Run'}</span>
+        </button>
       </div>
+      <div className="text-xs text-gray-600">We’ll use up to {Math.min(k, counts.embeddings)} candidates from your available embeddings.</div>
 
       {hasKey === false && (
         <div className="text-sm text-red-600">

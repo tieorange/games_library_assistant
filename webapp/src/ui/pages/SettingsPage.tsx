@@ -103,6 +103,7 @@ export function SettingsPage() {
           }}
           className="w-full border rounded px-3 py-2"
           placeholder="sk-..."
+          autoComplete="new-password"
         />
         {!apiKey && <div className="text-xs text-red-600 mt-1">Required for embeddings and queries.</div>}
         {extracted && <div className="text-xs text-gray-600 mt-1">Extracted key from pasted content</div>}
