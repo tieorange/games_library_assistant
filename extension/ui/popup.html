@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PSN Library Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <h1>PSN Library</h1>
+
+    <div class="controls">
+      <button id="startBtn">Start</button>
+      <button id="stopBtn">Stop</button>
+      <button id="exportBtn">Export</button>
+    </div>
+
+    <div class="status">
+      <div><strong>Phase:</strong> <span id="phase">idle</span></div>
+      <div><strong>Collection:</strong> <span id="collection">-</span></div>
+      <div><strong>Page:</strong> <span id="page">0 / ?</span></div>
+      <div><strong>Unique games:</strong> <span id="uniqueGames">0</span></div>
+      <div class="message" id="message"></div>
+    </div>
+
+    <div class="options-hint">
+      Configure options in the extension Options page.
+    </div>
+  </div>
+
+  <script src="../common/messages.js"></script>
+  <script src="../common/storage.js"></script>
+  <script src="../common/schema.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

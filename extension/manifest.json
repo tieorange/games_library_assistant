@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "PSN Library Assistant (MVP)",
+  "description": "Offline-first Chrome extension to index your PSN library from pages you visit and export as JSON.",
+  "version": "0.1.0",
+  "action": {
+    "default_title": "PSN Library Assistant",
+    "default_popup": "ui/popup.html",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "options_page": "ui/options.html",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "assets/icon16.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "downloads",
+    "tabs",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.playstation.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://library.playstation.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content/libraryContent.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://store.playstation.com/*/product/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content/detailContent.js"
+      ]
+    }
+  ]
+}

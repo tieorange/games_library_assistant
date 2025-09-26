@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PSN Library Assistant — Options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Options</h1>
+
+    <section>
+      <h2>Collections</h2>
+      <div class="grid">
+        <label><input type="checkbox" id="c-purchased"> recently-purchased</label>
+        <label><input type="checkbox" id="c-played"> recently-played</label>
+        <label><input type="checkbox" id="c-downloads"> downloads</label>
+        <label><input type="checkbox" id="c-plus"> ps-plus</label>
+      </div>
+      <small>Default: only recently-purchased</small>
+    </section>
+
+    <section>
+      <h2>Scan settings</h2>
+      <div class="form-row">
+        <label>
+          Deep scan (reserved)
+          <input type="checkbox" id="deepScan" disabled>
+        </label>
+      </div>
+      <div class="form-row">
+        <label>
+          Throttle (ms)
+          <input type="number" id="throttleMs" min="0" step="50" placeholder="400">
+        </label>
+      </div>
+      <div class="form-row">
+        <label>
+          Max concurrency (reserved)
+          <input type="number" id="maxConcurrency" min="1" step="1" placeholder="2" disabled>
+        </label>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button id="saveBtn">Save</button>
+      <button id="resetBtn" class="secondary">Reset to defaults</button>
+      <button id="clearBtn" class="danger">Clear indexed data</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </div>
+
+  <script src="../common/messages.js"></script>
+  <script src="../common/storage.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
