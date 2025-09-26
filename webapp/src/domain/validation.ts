@@ -4,7 +4,12 @@ const playersSchema = z.object({
   min: z.number().int().nonnegative(),
   max: z.number().int().positive(),
   mode: z.enum(['single','coop','multiplayer'])
-}).partial().refine(v => (v.min===undefined&&v.max===undefined) || (typeof v.min === 'number' && typeof v.max === 'number' && v.max >= v.min), 'players.max must be >= players.min')
+}).partial().refine(
+  (v: { min?: number; max?: number }) =>
+    (v.min === undefined && v.max === undefined) ||
+    (typeof v.min === 'number' && typeof v.max === 'number' && v.max >= v.min),
+  { message: 'players.max must be >= players.min' }
+)
 
 const detailsSchema = z.object({
   shortDescription: z.string().optional(),

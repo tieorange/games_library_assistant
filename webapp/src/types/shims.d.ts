@@ -5,10 +5,10 @@
 
 declare module 'react' {
   export type ReactNode = any
-  export function useState<T = any>(initial?: any): [T, (v: T) => void]
+  export function useState<T = any>(initial?: any): [T, (v: T | ((prev: T) => T)) => void]
   export function useEffect(fn: () => any, deps?: any[]): void
   export function useMemo<T = any>(fn: () => T, deps?: any[]): T
-  export function useRef<T = any>(v?: T): { current: T }
+  export function useRef<T = any>(v?: T | null): { current: T | null }
   export function useCallback<T extends (...args: any[]) => any>(fn: T, deps?: any[]): T
   export function createContext<T = any>(v?: T): any
   export function useContext<T = any>(ctx: any): T
@@ -62,11 +62,17 @@ declare module 'zod' {
   export default z
 }
 
-// Relax JSX typing so TS can parse JSX without React types installed.
+/**
+ * Additional globals to satisfy references like React.ReactNode in type positions.
+ */
 declare global {
+  namespace React {
+    type ReactNode = any
+  }
   namespace JSX {
     interface IntrinsicElements {
       [elem: string]: any
     }
+    interface Element {}
   }
 }

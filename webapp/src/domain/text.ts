@@ -1,4 +1,5 @@
 import { Game } from './types'
+import { normalizeText, truncate } from '../infrastructure/vector/text'
 
 export function buildGameText(g: Game): string {
   const parts: string[] = []
@@ -12,5 +13,5 @@ export function buildGameText(g: Game): string {
     const p = g.details.players
     parts.push(`players: ${p.min ?? '?'}-${p.max ?? '?'} ${p.mode ?? ''}`.trim())
   }
-  return parts.filter(Boolean).join(' | ').slice(0, 4000)
+  return truncate(normalizeText(parts.filter(Boolean).join(' | ')), 4000)
 }

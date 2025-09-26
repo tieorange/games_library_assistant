@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { runQuery } from '../../application/query'
 import { useToast } from '../state/toast'
 import { useLiveCounts } from '../hooks/useLiveCounts'
 import { getSettings } from '../../application/settings'
+import { ensureEmbeddingsForAll } from '../../application/embeddingIndex'
 
 export function QueryPage() {
   const toast = useToast()
@@ -11,22 +12,33 @@ export function QueryPage() {
   const [k, setK] = useState(50)
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState<any[]>([])
+  const [hasKey, setHasKey] = useState<boolean | null>(null)
+  const [indexing, setIndexing] = useState(false)
+  const [progress, setProgress] = useState({ embedded: 0, total: 0 })
+
+  useEffect(() => {
+    ;(async () => {
+      const s = await getSettings()
+      setHasKey(!!s.apiKey)
+    })()
+  }, [])
 
   async function onRun() {
     try {
       setLoading(true)
-      const s = await getSettings()
-      if (!s.apiKey) {
-        toast.push({ kind: 'error', text: 'Set OpenAI API key in Settings' })
-        return
-      }
-      if (!counts.embeddings) {
-        toast.push({ kind: 'error', text: 'No embeddings available. Import library first.' })
-        return
-      }
       const K = Math.max(10, Math.min(100, k))
       const out = await runQuery(q, K)
-      setResults(out)
+      if (!out.ok) {
+        if (out.code === 'NO_API_KEY') {
+          toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
+        } else if (out.code === 'NO_EMBEDDINGS') {
+          toast.push({ kind: 'error', text: 'No embeddings available. Build the index first.' })
+        } else {
+          toast.push({ kind: 'error', text: out.message || 'Query failed' })
+        }
+        return
+      }
+      setResults(out.results)
     } catch (e: any) {
       console.error(e)
       toast.push({ kind: 'error', text: e.message || 'Query failed' })
@@ -35,18 +47,55 @@ export function QueryPage() {
     }
   }
 
+  async function indexNow() {
+    setIndexing(true)
+    setProgress({ embedded: 0, total: 0 })
+    try {
+      const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }))
+      if (res.missingKey) {
+        toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
+      } else {
+        toast.push({ kind: 'success', text: `Indexed ${res.embedded}/${res.total} embeddings` })
+      }
+    } catch (e: any) {
+      console.error(e)
+      toast.push({ kind: 'error', text: e.message || 'Indexing failed' })
+    } finally {
+      setIndexing(false)
+    }
+  }
+
+  const runDisabled = loading || hasKey === false
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row gap-2">
-        <input className="flex-1 border rounded px-3 py-2" placeholder="What do you want to play?" value={q} onChange={e => setQ(e.target.value)} />
-        <input type="number" min={10} max={100} value={k} onChange={e => setK(Number(e.target.value))} className="w-24 border rounded px-3 py-2"/>
-        <button onClick={onRun} disabled={loading} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50">Run</button>
+        <input className="flex-1 border rounded px-3 py-2" placeholder="What do you want to play?" value={q} onChange={(e: any) => setQ(e.target.value)} />
+        <input type="number" min={10} max={100} value={k} onChange={(e: any) => setK(Number(e.target.value))} className="w-24 border rounded px-3 py-2"/>
+        <button onClick={onRun} disabled={runDisabled} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50">Run</button>
       </div>
-      {!counts.embeddings && <div className="text-sm text-red-600">No embeddings found. Import your library in Library page.</div>}
+
+      {hasKey === false && (
+        <div className="text-sm text-red-600">
+          Set your OpenAI API key in Settings to compute embeddings and run queries. <a href="/settings" className="underline text-blue-600">Open Settings</a>
+        </div>
+      )}
+
+      {hasKey && counts.games > 0 && counts.embeddings === 0 && (
+        <div className="flex items-center gap-2">
+          <div className="text-sm text-yellow-700">No embeddings yet. Build them now?</div>
+          <button onClick={indexNow} disabled={indexing} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
+            {indexing ? `Indexing ${progress.embedded}/${progress.total}` : 'Index now'}
+          </button>
+        </div>
+      )}
+
+      <div className="text-xs text-gray-500">Note: Some images may fail to load due to source CORS; this does not affect results.</div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {results.map((r: any) => (
           <div key={r.game.id} className="bg-white border rounded overflow-hidden flex gap-3 p-3">
-            {r.game.imageUrl ? <img src={r.game.imageUrl} alt={r.game.title} className="w-16 h-16 object-cover rounded"/> : <div className="w-16 h-16 bg-gray-200 rounded"/>}
+            {r.game.imageUrl ? <img src={r.game.imageUrl} alt={r.game.title} className="w-16 h-16 object-cover rounded" referrerPolicy="no-referrer" /> : <div className="w-16 h-16 bg-gray-200 rounded"/>}
             <div className="min-w-0">
               <div className="font-semibold truncate">{r.game.title}</div>
               <div className="text-xs text-gray-600">Score: {r.score.toFixed(3)}</div>

@@ -1,34 +1,73 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { getSettings, saveSettings } from '../../application/settings'
 import { useToast } from '../state/toast'
 import { EMBEDDING_MODELS, REASONING_MODELS } from '../../infrastructure/config/models'
 import { gamesRepo } from '../../infrastructure/repositories/gamesRepo'
 import { embeddingsRepo } from '../../infrastructure/repositories/embeddingsRepo'
+import { ensureEmbeddingsForAll } from '../../application/embeddingIndex'
+import { buildGameText } from '../../domain/text'
+import { sha256Hex } from '../../infrastructure/vector/text'
 
 export function SettingsPage() {
   const toast = useToast()
-  const [apiKey, setApiKey] = React.useState('')
-  const [embeddingModel, setEmbeddingModel] = React.useState<string>(EMBEDDING_MODELS[0])
-  const [reasoningModel, setReasoningModel] = React.useState<string>(REASONING_MODELS[0])
+  const [apiKey, setApiKey] = useState('')
+  const [embeddingModel, setEmbeddingModel] = useState<string>(EMBEDDING_MODELS[0] as string)
+  const [reasoningModel, setReasoningModel] = useState<string>(REASONING_MODELS[0] as string)
+  const [pending, setPending] = useState(0)
+  const [indexing, setIndexing] = useState(false)
+  const [progress, setProgress] = useState({ embedded: 0, total: 0 })
 
-  React.useEffect(() => {
-    (async () => {
-      const s = await getSettings()
-      setApiKey(s.apiKey ?? '')
-      setEmbeddingModel(s.embeddingModel)
-      setReasoningModel(s.reasoningModel)
-    })()
+  async function refreshSettingsAndPending() {
+    const s = await getSettings()
+    setApiKey(s.apiKey ?? '')
+    setEmbeddingModel(s.embeddingModel)
+    setReasoningModel(s.reasoningModel)
+
+    const games = await gamesRepo.getAll()
+    const map = new Map<string, string>()
+    for (const g of games) {
+      const text = buildGameText(g)
+      const textHash = await sha256Hex(text)
+      map.set(g.id, textHash)
+    }
+    const missing = await embeddingsRepo.findMissingOrStale(map, s.embeddingModel)
+    setPending(missing.length)
+  }
+
+  useEffect(() => {
+    refreshSettingsAndPending()
   }, [])
 
   async function onSave() {
     await saveSettings({ apiKey: apiKey.trim() || undefined, embeddingModel, reasoningModel })
     toast.push({ kind: 'success', text: 'Settings saved' })
+    await refreshSettingsAndPending()
   }
 
   async function clearData() {
     await gamesRepo.clear()
     await embeddingsRepo.clear()
+    setPending(0)
     toast.push({ kind: 'success', text: 'Cleared games and embeddings' })
+  }
+
+  async function buildEmbeddings() {
+    setIndexing(true)
+    setProgress({ embedded: 0, total: 0 })
+    try {
+      const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }))
+      if (res.missingKey) {
+        toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
+      } else {
+        toast.push({ kind: 'success', text: `Indexed ${res.embedded}/${res.total} embeddings` })
+      }
+    } catch (e: any) {
+      console.error(e)
+      toast.push({ kind: 'error', text: e.message || 'Indexing failed' })
+    } finally {
+      setIndexing(false)
+      refreshSettingsAndPending()
+    }
   }
 
   return (
@@ -38,7 +77,7 @@ export function SettingsPage() {
         <input
           type="password"
           value={apiKey}
-          onChange={e => setApiKey(e.target.value)}
+          onChange={(e: any) => setApiKey(e.target.value)}
           className="w-full border rounded px-3 py-2"
           placeholder="sk-..."
         />
@@ -66,6 +105,16 @@ export function SettingsPage() {
           </select>
         </div>
       </div>
+
+      {apiKey && pending > 0 && (
+        <div className="flex items-center gap-2">
+          <div className="text-sm text-yellow-700">No embeddings yet. Build them now?</div>
+          <button onClick={buildEmbeddings} disabled={indexing} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
+            {indexing ? `Indexing ${progress.embedded}/${progress.total}` : 'Build embeddings'}
+          </button>
+        </div>
+      )}
+
       <div className="flex gap-2">
         <button onClick={onSave} className="px-4 py-2 rounded bg-blue-600 text-white">Save</button>
         <button onClick={clearData} className="px-4 py-2 rounded bg-red-600 text-white">Clear Data</button>

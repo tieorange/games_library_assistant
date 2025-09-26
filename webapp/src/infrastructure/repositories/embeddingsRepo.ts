@@ -6,12 +6,8 @@ export const embeddingsRepo = {
     await db.embeddings.bulkPut(rows)
   },
   async getByGameIds(ids: string[]): Promise<EmbeddingRow[]> {
-    const found: EmbeddingRow[] = []
-    for (const id of ids) {
-      const row = await db.embeddings.get(id)
-      if (row) found.push(row)
-    }
-    return found
+    const rows = await db.embeddings.bulkGet(ids)
+    return (rows.filter(Boolean) as EmbeddingRow[])
   },
   async getAll(): Promise<EmbeddingRow[]> {
     return db.embeddings.toArray()
@@ -24,4 +20,20 @@ export const embeddingsRepo = {
   },
   async clear() { await db.embeddings.clear() },
   async count(): Promise<number> { return db.embeddings.count() },
+
+  // Determine which gameIds need embeddings because they are missing or stale (text changed or model changed)
+  async findMissingOrStale(textHashes: Map<string, string>, model?: string): Promise<string[]> {
+    const ids = Array.from(textHashes.keys())
+    const rows = await db.embeddings.bulkGet(ids)
+    const out: string[] = []
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]
+      const row = rows[i] as EmbeddingRow | undefined
+      const expectedHash = textHashes.get(id)!
+      if (!row || row.textHash !== expectedHash || (model && row.model !== model)) {
+        out.push(id)
+      }
+    }
+    return out
+  }
 }

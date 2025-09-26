@@ -9,15 +9,15 @@ export function useToast() {
   return useContext(ToastCtx)
 }
 
-export function ToastHost({ children }: { children?: React.ReactNode }) {
+export function ToastHost({ children }: { children?: any }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const push = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random()
-    setToasts(prev => [...prev, { id, ...t }])
+    ;(setToasts as any)((prev: Toast[]) => [...prev, { id, ...t }])
   }, [])
   useEffect(() => {
     const timer = setInterval(() => {
-      setToasts(prev => prev.slice(1))
+      ;(setToasts as any)((prev: Toast[]) => prev.slice(1))
     }, 3500)
     return () => clearInterval(timer)
   }, [])
@@ -25,7 +25,7 @@ export function ToastHost({ children }: { children?: React.ReactNode }) {
     <ToastCtx.Provider value={{ push }}>
       {children}
       <div className="fixed bottom-4 right-4 flex flex-col gap-2 z-50">
-        {toasts.map(t => (
+        {toasts.map((t: any) => (
           <div
             key={t.id}
             className={

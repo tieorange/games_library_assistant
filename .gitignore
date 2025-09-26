@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# Node modules (all packages)
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+build/
+coverage/
+.esbuild/
+.parcel-cache/
+.vite/
+
+# Env files
+.env
+.env.*
+!.env.example
+
+# Vite/React app artifacts
+webapp/dist/
+webapp/.vite/
+
+# Misc
+*.local

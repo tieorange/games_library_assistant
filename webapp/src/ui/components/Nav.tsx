@@ -9,9 +9,9 @@ export function Nav() {
       <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
         <div className="font-semibold">Games Library Assistant</div>
         <nav className="flex gap-2">
-          <NavLink to="/library" className={({isActive}) => isActive ? `${link} ${active}` : link}>Library</NavLink>
-          <NavLink to="/query" className={({isActive}) => isActive ? `${link} ${active}` : link}>Query</NavLink>
-          <NavLink to="/settings" className={({isActive}) => isActive ? `${link} ${active}` : link}>Settings</NavLink>
+          <NavLink to="/library" className={({isActive}: {isActive: boolean}) => isActive ? `${link} ${active}` : link}>Library</NavLink>
+          <NavLink to="/query" className={({isActive}: {isActive: boolean}) => isActive ? `${link} ${active}` : link}>Query</NavLink>
+          <NavLink to="/settings" className={({isActive}: {isActive: boolean}) => isActive ? `${link} ${active}` : link}>Settings</NavLink>
         </nav>
       </div>
     </header>

@@ -5,15 +5,15 @@ type Props = {
 }
 
 export function FileDrop({ onFile }: Props) {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const [isOver, setIsOver] = useState(false)
 
   return (
     <div
       className={"border-2 border-dashed rounded p-6 text-center cursor-pointer " + (isOver ? "bg-gray-100" : "bg-white")}
-      onDragOver={e => { e.preventDefault(); setIsOver(true) }}
+      onDragOver={(e: any) => { e.preventDefault(); setIsOver(true) }}
       onDragLeave={() => setIsOver(false)}
-      onDrop={e => {
+      onDrop={(e: any) => {
         e.preventDefault(); setIsOver(false)
         if (e.dataTransfer.files?.[0]) onFile(e.dataTransfer.files[0])
       }}
@@ -24,7 +24,7 @@ export function FileDrop({ onFile }: Props) {
         type="file"
         accept="application/json"
         className="hidden"
-        onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f) }}
+        onChange={(e: any) => { const f = e.target.files?.[0]; if (f) onFile(f) }}
       />
       <div className="text-sm text-gray-600">Drag and drop psn_games.json here or click to select</div>
     </div>
