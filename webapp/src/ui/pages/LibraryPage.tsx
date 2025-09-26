@@ -19,6 +19,7 @@ export function LibraryPage() {
   const [indexing, setIndexing] = useState(false)
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
   const [pending, setPending] = useState(0)
+  const [invalidKey, setInvalidKey] = useState(false)
 
   const filtered = useMemo(() => {
     const q = filter.toLowerCase()
@@ -48,6 +49,9 @@ export function LibraryPage() {
       const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }))
       if (res.missingKey) {
         toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
+      } else if (res.invalidKey) {
+        setInvalidKey(true)
+        toast.push({ kind: 'error', text: 'Invalid OpenAI API key. Update it in Settings.' })
       } else {
         toast.push({ kind: 'success', text: `Indexed ${res.embedded}/${res.total} embeddings` })
       }
@@ -93,10 +97,17 @@ export function LibraryPage() {
         <input className="border rounded px-3 py-2 w-64" placeholder="Filter by text" value={filter} onChange={(e: any) => setFilter(e.target.value)} />
       </div>
 
+      {invalidKey && (
+        <div className="flex items-center gap-2 text-red-600">
+          <div className="text-sm">Invalid OpenAI API key. Update it in Settings.</div>
+          <a href="/settings" className="px-3 py-1 rounded bg-blue-600 text-white">Fix in Settings</a>
+        </div>
+      )}
+
       {pending > 0 && (
         <div className="flex items-center gap-2">
           <div className="text-sm text-yellow-700">Embeddings missing/stale for {pending} games.</div>
-          <button onClick={rebuildEmbeddings} disabled={indexing} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
+          <button onClick={rebuildEmbeddings} disabled={indexing || invalidKey} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
             {indexing ? `Indexing ${progress.embedded}/${progress.total}` : 'Rebuild embeddings'}
           </button>
         </div>

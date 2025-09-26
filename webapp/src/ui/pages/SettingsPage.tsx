@@ -7,6 +7,7 @@ import { embeddingsRepo } from '../../infrastructure/repositories/embeddingsRepo
 import { ensureEmbeddingsForAll } from '../../application/embeddingIndex'
 import { buildGameText } from '../../domain/text'
 import { sha256Hex } from '../../infrastructure/vector/text'
+import { normalizeApiKey, isValidApiKey } from '../../infrastructure/openai/client'
 
 export function SettingsPage() {
   const toast = useToast()
@@ -16,6 +17,8 @@ export function SettingsPage() {
   const [pending, setPending] = useState(0)
   const [indexing, setIndexing] = useState(false)
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
+  const [apiKeyError, setApiKeyError] = useState<string | null>(null)
+  const [extracted, setExtracted] = useState(false)
 
   async function refreshSettingsAndPending() {
     const s = await getSettings()
@@ -38,8 +41,15 @@ export function SettingsPage() {
     refreshSettingsAndPending()
   }, [])
 
-  async function onSave() {
-    await saveSettings({ apiKey: apiKey.trim() || undefined, embeddingModel, reasoningModel })
+  async function onSave(e?: any) {
+    e?.preventDefault?.()
+    const normalized = normalizeApiKey(apiKey)
+    if (normalized && !isValidApiKey(normalized)) {
+      setApiKeyError('Invalid OpenAI API key.')
+      return
+    }
+    setApiKeyError(null)
+    await saveSettings({ apiKey: normalized || undefined, embeddingModel, reasoningModel })
     toast.push({ kind: 'success', text: 'Settings saved' })
     await refreshSettingsAndPending()
   }
@@ -58,6 +68,8 @@ export function SettingsPage() {
       const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }))
       if (res.missingKey) {
         toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
+      } else if (res.invalidKey) {
+        toast.push({ kind: 'error', text: 'Invalid OpenAI API key. Update it in Settings.' })
       } else {
         toast.push({ kind: 'success', text: `Indexed ${res.embedded}/${res.total} embeddings` })
       }
@@ -71,17 +83,30 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="max-w-xl flex flex-col gap-4">
+    <form onSubmit={onSave} className="max-w-xl flex flex-col gap-4">
       <div>
         <label className="block text-sm font-medium mb-1">OpenAI API Key</label>
         <input
           type="password"
           value={apiKey}
-          onChange={(e: any) => setApiKey(e.target.value)}
+          onChange={(e: any) => {
+            setExtracted(false)
+            setApiKeyError(null)
+            const raw = (e.target.value as string) || ''
+            const normalized = normalizeApiKey(raw)
+            if (raw && normalized !== raw.trim() && isValidApiKey(normalized)) {
+              setExtracted(true)
+              setApiKey(normalized)
+            } else {
+              setApiKey(raw)
+            }
+          }}
           className="w-full border rounded px-3 py-2"
           placeholder="sk-..."
         />
         {!apiKey && <div className="text-xs text-red-600 mt-1">Required for embeddings and queries.</div>}
+        {extracted && <div className="text-xs text-gray-600 mt-1">Extracted key from pasted content</div>}
+        {apiKeyError && <div className="text-xs text-red-600 mt-1">{apiKeyError}</div>}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
@@ -116,10 +141,10 @@ export function SettingsPage() {
       )}
 
       <div className="flex gap-2">
-        <button onClick={onSave} className="px-4 py-2 rounded bg-blue-600 text-white">Save</button>
-        <button onClick={clearData} className="px-4 py-2 rounded bg-red-600 text-white">Clear Data</button>
+        <button type="submit" className="px-4 py-2 rounded bg-blue-600 text-white">Save</button>
+        <button type="button" onClick={clearData} className="px-4 py-2 rounded bg-red-600 text-white">Clear Data</button>
       </div>
       <div className="text-xs text-gray-600">Your key is stored locally in IndexedDB and used only from your browser.</div>
-    </div>
+    </form>
   )
 }

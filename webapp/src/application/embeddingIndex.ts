@@ -10,6 +10,7 @@ export type BuildEmbeddingsResult = {
   embedded: number
   total: number
   missingKey?: boolean
+  invalidKey?: boolean
 }
 
 // Incremental embedding builder for provided game/text pairs
@@ -24,7 +25,7 @@ export async function computeEmbeddingsForTexts(
   const model = s.embeddingModel
   if (!s.apiKey) {
     // Do not throw; let UI gate on this
-    return { embedded: 0, total, missingKey: true }
+    return { embedded: 0, total, missingKey: true, invalidKey: true }
   }
 
   const batchSize = 32
@@ -44,9 +45,15 @@ export async function computeEmbeddingsForTexts(
       await embeddingsRepo.upsertMany(rows)
       done += batch.length
       onProgress?.(done, total)
-    } catch (e) {
+    } catch (e: any) {
       console.error('Embedding batch failed:', e)
-      // continue
+      if (e?.name === 'OpenAIKeyInvalid') {
+        return { embedded: done, total, missingKey: true, invalidKey: true }
+      }
+      if (e?.name === 'OpenAIKeyUnauthorized') {
+        return { embedded: done, total, invalidKey: true }
+      }
+      // continue on other errors
     }
   }
   return { embedded: done, total }

@@ -13,6 +13,7 @@ export function QueryPage() {
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState<any[]>([])
   const [hasKey, setHasKey] = useState<boolean | null>(null)
+  const [invalidKey, setInvalidKey] = useState(false)
   const [indexing, setIndexing] = useState(false)
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
 
@@ -33,6 +34,9 @@ export function QueryPage() {
           toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
         } else if (out.code === 'NO_EMBEDDINGS') {
           toast.push({ kind: 'error', text: 'No embeddings available. Build the index first.' })
+        } else if (out.message && out.message.includes('Invalid OpenAI API key')) {
+          setInvalidKey(true)
+          toast.push({ kind: 'error', text: 'Invalid OpenAI API key. Update it in Settings.' })
         } else {
           toast.push({ kind: 'error', text: out.message || 'Query failed' })
         }
@@ -54,6 +58,9 @@ export function QueryPage() {
       const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }))
       if (res.missingKey) {
         toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
+      } else if (res.invalidKey) {
+        setInvalidKey(true)
+        toast.push({ kind: 'error', text: 'Invalid OpenAI API key. Update it in Settings.' })
       } else {
         toast.push({ kind: 'success', text: `Indexed ${res.embedded}/${res.total} embeddings` })
       }
@@ -65,7 +72,7 @@ export function QueryPage() {
     }
   }
 
-  const runDisabled = loading || hasKey === false
+  const runDisabled = loading || hasKey === false || invalidKey
 
   return (
     <div className="flex flex-col gap-4">
@@ -81,10 +88,17 @@ export function QueryPage() {
         </div>
       )}
 
+      {invalidKey && (
+        <div className="flex items-center gap-2 text-red-600">
+          <div className="text-sm">Invalid OpenAI API key. Update it in Settings.</div>
+          <a href="/settings" className="px-3 py-1 rounded bg-blue-600 text-white">Open Settings</a>
+        </div>
+      )}
+
       {hasKey && counts.games > 0 && counts.embeddings === 0 && (
         <div className="flex items-center gap-2">
           <div className="text-sm text-yellow-700">No embeddings yet. Build them now?</div>
-          <button onClick={indexNow} disabled={indexing} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
+          <button onClick={indexNow} disabled={indexing || invalidKey} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
             {indexing ? `Indexing ${progress.embedded}/${progress.total}` : 'Index now'}
           </button>
         </div>
