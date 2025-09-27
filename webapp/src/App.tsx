@@ -1,19 +1,22 @@
 import React from 'react'
 import { Outlet } from 'react-router-dom'
+import { Box, Container } from '@mui/material'
 import { Nav } from './ui/components/Nav'
 import { ToastHost } from './ui/state/toast'
 import { ErrorBoundary } from './ui/app/ErrorBoundary'
 
 export default function App() {
   return (
-    <div className="min-h-screen flex flex-col">
+    <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: theme => theme.palette.background.default }}>
       <Nav />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-4">
-        <ErrorBoundary>
-          <Outlet />
-        </ErrorBoundary>
-      </main>
+      <Box component="main" sx={{ flex: 1, py: { xs: 3, md: 4 } }}>
+        <Container maxWidth="lg">
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
+        </Container>
+      </Box>
       <ToastHost />
-    </div>
+    </Box>
   )
 }

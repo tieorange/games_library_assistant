@@ -19,6 +19,7 @@ export default class LibraryStore {
   embeddingRunning = false
   progress: Progress = { completed: 0, total: 0 }
   filters: Filters = { platform: 'All', psPlus: false }
+  searchTerm = ''
   sort: SortKey = 'title'
   counts = { games: 0, embeddings: 0 }
   pending = 0
@@ -46,6 +47,29 @@ export default class LibraryStore {
     let arr = this.list.slice()
     if (this.filters.platform !== 'All') arr = arr.filter(g => g.platform === this.filters.platform)
     if (this.filters.psPlus) arr = arr.filter(g => g.psPlus)
+    const q = this.searchTerm.trim().toLowerCase()
+    if (q) {
+      const tokens = Array.from(new Set(q.split(/\s+/).filter(Boolean)))
+      if (tokens.length) {
+        arr = arr.filter(g => {
+          const haystack = (
+            [
+              g.title,
+              g.platform ?? '',
+              g.librarySource ?? '',
+              g.mediaType ?? '',
+              g.tags?.join(' ') ?? '',
+              g.details?.genres?.join(' ') ?? '',
+              g.details?.features?.join(' ') ?? '',
+              g.details?.shortDescription ?? '',
+            ]
+              .join(' ')
+              .toLowerCase()
+          )
+          return tokens.every(token => haystack.includes(token))
+        })
+      }
+    }
     if (this.sort === 'title') {
       arr.sort((a, b) => a.title.localeCompare(b.title))
     } else if (this.sort === 'lastPlayed_desc') {
@@ -60,6 +84,11 @@ export default class LibraryStore {
     this.filters = { ...this.filters, ...f }
   }
   setSort(sort: SortKey) { this.sort = sort }
+  setSearch(term: string) { this.searchTerm = term }
+  resetFilters() {
+    this.filters = { platform: 'All', psPlus: false }
+    this.searchTerm = ''
+  }
 
   async loadList() {
     const games = await this.root.gamesRepo.getAll()

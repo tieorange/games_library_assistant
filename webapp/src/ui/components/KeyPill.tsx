@@ -1,4 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
+import { Chip, Tooltip } from '@mui/material'
+import VpnKeyRoundedIcon from '@mui/icons-material/VpnKeyRounded'
+import KeyOffRoundedIcon from '@mui/icons-material/KeyOffRounded'
+import CloudOffRoundedIcon from '@mui/icons-material/CloudOffRounded'
 import { getSettings } from '../../application/settings'
 
 export function KeyPill() {
@@ -29,18 +34,43 @@ export function KeyPill() {
     }
   }, [])
 
-  const base = 'inline-flex items-center px-2 py-0.5 rounded-full text-xs border'
-  const cls =
-    hasKey === null
-      ? 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700'
-      : hasKey
-        ? 'bg-green-600 text-white border-green-600'
-        : 'bg-red-600 text-white border-red-600'
+  const { label, color, icon, tooltip } = useMemo(() => {
+    if (hasKey === null) {
+      return {
+        label: 'Checking…',
+        color: 'default' as const,
+        icon: online ? <VpnKeyRoundedIcon fontSize="small" /> : <CloudOffRoundedIcon fontSize="small" />,
+        tooltip: online ? 'Checking saved API key…' : 'You are offline',
+      }
+    }
+    if (!hasKey) {
+      return {
+        label: 'No key',
+        color: 'error' as const,
+        icon: <KeyOffRoundedIcon fontSize="small" />,
+        tooltip: online ? 'No API key saved. Click to open settings.' : 'Offline - connect to manage key.',
+      }
+    }
+    return {
+      label: online ? 'Key set' : 'Offline',
+      color: online ? ('success' as const) : ('warning' as const),
+      icon: online ? <VpnKeyRoundedIcon fontSize="small" /> : <CloudOffRoundedIcon fontSize="small" />,
+      tooltip: online ? 'OpenAI key saved. Click to view settings.' : 'Offline - sync when back online.',
+    }
+  }, [hasKey, online])
 
   return (
-    <a href="/settings" title="Open Settings" className={`${base} ${cls}`}>
-      {!online && <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" title="Offline" />}
-      {hasKey ? 'Key set' : hasKey === false ? 'No key' : 'Checking…'}
-    </a>
+    <Tooltip title={tooltip} arrow>
+      <Chip
+        component={RouterLink}
+        to="/settings"
+        color={color}
+        icon={icon}
+        label={label}
+        clickable
+        variant={color === 'default' ? 'outlined' : 'filled'}
+        sx={{ fontWeight: 600 }}
+      />
+    </Tooltip>
   )
 }

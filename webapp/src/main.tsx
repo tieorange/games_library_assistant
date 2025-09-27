@@ -5,12 +5,15 @@ import './index.css'
 import { router } from './router'
 import { StoreProvider } from './ui/state/StoreProvider'
 import { initFirebase } from './infrastructure/firebase/initFirebase'
+import { AppThemeProvider } from './ui/theme/ThemeProvider'
 
-// Apply persisted theme before render to avoid flash
+// Apply persisted or preferred theme before React mounts to avoid flash
 try {
-  const t = localStorage.getItem('theme')
-  if (t === 'dark') document.documentElement.classList.add('dark')
-  else document.documentElement.classList.remove('dark')
+  if (typeof window !== 'undefined') {
+    const stored = window.localStorage.getItem('theme')
+    const mode = stored === 'dark' || stored === 'light' ? stored : 'dark'
+    document.documentElement.classList.toggle('dark', mode === 'dark')
+  }
 } catch {}
 
 if (typeof window !== 'undefined') {
@@ -23,8 +26,10 @@ if (typeof window !== 'undefined') {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <StoreProvider>
-      <RouterProvider router={router} />
-    </StoreProvider>
+    <AppThemeProvider>
+      <StoreProvider>
+        <RouterProvider router={router} />
+      </StoreProvider>
+    </AppThemeProvider>
   </React.StrictMode>
 )

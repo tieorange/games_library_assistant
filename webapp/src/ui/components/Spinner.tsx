@@ -1,10 +1,14 @@
 import React from 'react'
+import { CircularProgress } from '@mui/material'
 
-export function Spinner() {
-  return (
-    <div
-      className="inline-block w-5 h-5 border-2 border-gray-300 border-t-gray-700 rounded-full animate-spin"
-      aria-label="Loading"
-    />
-  )
+type SpinnerSize = 'sm' | 'md' | 'lg'
+
+const SIZE_MAP: Record<SpinnerSize, number> = {
+  sm: 18,
+  md: 28,
+  lg: 40,
+}
+
+export function Spinner({ size = 'md' }: { size?: SpinnerSize }) {
+  return <CircularProgress size={SIZE_MAP[size]} thickness={4} />
 }

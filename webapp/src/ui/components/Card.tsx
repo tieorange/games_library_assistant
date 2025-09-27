@@ -1,5 +1,18 @@
 import React from 'react'
-import { SafeImage } from './SafeImage'
+import {
+  Box,
+  Chip,
+  Fade,
+  Grow,
+  Link,
+  Paper,
+  Stack,
+  Typography,
+  useTheme,
+} from '@mui/material'
+import { alpha } from '@mui/material/styles'
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
+import SafeImage from './SafeImage'
 
 export type GameCardProps = {
   id?: string
@@ -13,10 +26,6 @@ export type GameCardProps = {
   className?: string
 }
 
-/**
- * Game card with thumbnail, title, tags, platform badge, store link.
- * Uses SafeImage (no-referrer, lazy, safe fallback) for robustness.
- */
 export function Card({
   title,
   imageUrl,
@@ -27,55 +36,103 @@ export function Card({
   right,
   className,
 }: GameCardProps) {
+  const theme = useTheme()
+
   return (
-    <article className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden flex gap-3 p-3 ${className || ''}`}>
-      <SafeImage
-        src={imageUrl}
-        alt={title}
-        className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded"
-        fallbackKey={title}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold truncate">{title}</h3>
-          {right}
-        </div>
-        <div className="mt-0.5 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-          {platform && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-              {platform}
-            </span>
-          )}
-          {storeUrl && (
-            <a
-              href={storeUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-blue-600 dark:text-blue-400 underline truncate"
-              title="Open store page"
-            >
-              Store
-            </a>
-          )}
-        </div>
-        {tags.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {tags.slice(0, 6).map((t) => (
-              <span
-                key={t}
-                className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300"
-                title={t}
-              >
-                {t}
-              </span>
-            ))}
-            {tags.length > 6 && (
-              <span className="text-[11px] text-gray-500 dark:text-gray-400">+{tags.length - 6} more</span>
+    <Grow in timeout={320} appear>
+      <Paper
+        elevation={2}
+        className={className}
+        sx={{
+          display: 'flex',
+          gap: 2,
+          p: { xs: 2, sm: 2.5 },
+          borderRadius: 3,
+          backgroundImage:
+            theme.palette.mode === 'light'
+              ? 'linear-gradient(135deg, rgba(255,255,255,0.9), rgba(245,247,255,0.6))'
+              : 'linear-gradient(135deg, rgba(23,27,39,0.95), rgba(28,34,48,0.7))',
+          boxShadow: theme.shadows[2],
+          '&:hover': {
+            boxShadow: theme.shadows[6],
+            backgroundColor: alpha(theme.palette.background.paper, 0.9),
+          },
+        }}
+      >
+        <Box
+          sx={{
+            position: 'relative',
+            borderRadius: 2,
+            overflow: 'hidden',
+            width: { xs: 92, sm: 112 },
+            height: { xs: 92, sm: 112 },
+            flexShrink: 0,
+            background: alpha(theme.palette.divider, 0.18),
+          }}
+        >
+          <SafeImage
+            src={imageUrl}
+            alt={title}
+            fallbackKey={title}
+            className="w-full h-full object-cover"
+          />
+          {/* TODO: add client-side image caching layer here for repeated visits (service worker / IndexedDB) */}
+        </Box>
+
+        <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+          <Stack direction="row" alignItems="flex-start" spacing={1} justifyContent="space-between">
+            <Typography variant="h6" component="h3" noWrap>{title}</Typography>
+            {right}
+          </Stack>
+
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            {platform && (
+              <Chip size="small" color="primary" variant="outlined" label={platform} />
             )}
-          </div>
-        )}
-        {footer && <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">{footer}</div>}
-      </div>
-    </article>
+            {storeUrl && (
+              <Link
+                href={storeUrl}
+                target="_blank"
+                rel="noreferrer"
+                underline="hover"
+                sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }}
+              >
+                Store <OpenInNewRoundedIcon fontSize="inherit" />
+              </Link>
+            )}
+          </Stack>
+
+          {tags.length > 0 && (
+            <Fade in timeout={260}>
+              <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+                {tags.slice(0, 6).map(tag => (
+                  <Chip
+                    key={tag}
+                    size="small"
+                    label={tag}
+                    variant="outlined"
+                    sx={{
+                      borderRadius: '999px',
+                      borderColor: alpha(theme.palette.text.primary, 0.12),
+                    }}
+                  />
+                ))}
+                {tags.length > 6 && (
+                  <Typography variant="caption" color="text.secondary">
+                    +{tags.length - 6} more
+                  </Typography>
+                )}
+              </Stack>
+            </Fade>
+          )}
+
+          {footer && (
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+              {footer}
+            </Typography>
+          )}
+        </Stack>
+      </Paper>
+    </Grow>
   )
 }

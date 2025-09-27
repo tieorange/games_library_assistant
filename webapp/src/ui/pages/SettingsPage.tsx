@@ -1,5 +1,27 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { observer } from 'mobx-react-lite'
+import {
+  Alert,
+  Box,
+  Button,
+  Divider,
+  FormControl,
+  IconButton,
+  InputAdornment,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { SelectChangeEvent } from '@mui/material/Select'
+import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded'
+import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded'
+import KeyRoundedIcon from '@mui/icons-material/KeyRounded'
+import AutoFixHighRoundedIcon from '@mui/icons-material/AutoFixHighRounded'
+import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded'
+import CloudSyncRoundedIcon from '@mui/icons-material/CloudSyncRounded'
 import { useStores } from '../state/StoreProvider'
 import { useToast } from '../state/toast'
 import { EMBEDDING_MODELS, REASONING_MODELS } from '../../infrastructure/config/models'
@@ -10,22 +32,28 @@ export const SettingsPage = observer(function SettingsPageImpl() {
 
   const [apiKeyInput, setApiKeyInput] = useState('')
   const [showKey, setShowKey] = useState(false)
-  const [embeddingModel, setEmbeddingModel] = useState(EMBEDDING_MODELS[0] as string)
-  const [reasoningModel, setReasoningModel] = useState(REASONING_MODELS[0] as string)
+  const [embeddingModel, setEmbeddingModel] = useState<string>(settingsStore.models.embeddingModel)
+  const [reasoningModel, setReasoningModel] = useState<string>(settingsStore.models.reasoningModel)
+
+  const lastTestLabel = useMemo(() => {
+    if (!settingsStore.lastTest) return null
+    const date = new Date(settingsStore.lastTest.timestamp)
+    const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    if (settingsStore.lastTest.ok) return `Last test passed at ${time}`
+    return `Last test failed at ${time}${settingsStore.lastTest.message ? ` – ${settingsStore.lastTest.message}` : ''}`
+  }, [settingsStore.lastTest])
 
   useEffect(() => {
-    ;(async () => {
-      await settingsStore.load()
-      setEmbeddingModel(settingsStore.models.embeddingModel)
-      setReasoningModel(settingsStore.models.reasoningModel)
-      // Keep counts/pending up to date
-      await libraryStore.refreshCounts()
-      await libraryStore.recalcPending()
-    })()
+    setEmbeddingModel(settingsStore.models.embeddingModel)
+    setReasoningModel(settingsStore.models.reasoningModel)
+  }, [settingsStore.models.embeddingModel, settingsStore.models.reasoningModel])
+
+  useEffect(() => {
+    libraryStore.refreshCounts()
+    libraryStore.recalcPending()
   }, [])
 
-  async function onSaveModels(e?: any) {
-    e?.preventDefault?.()
+  async function onSaveModels() {
     const res = await settingsStore.setModels(embeddingModel, reasoningModel)
     if (res.ok) {
       toast.push({ kind: 'success', text: 'Models saved' })
@@ -35,8 +63,7 @@ export const SettingsPage = observer(function SettingsPageImpl() {
     }
   }
 
-  async function onSaveKey(e?: any) {
-    e?.preventDefault?.()
+  async function onSaveKey() {
     if (!apiKeyInput.trim()) {
       toast.push({ kind: 'info', text: 'Enter a key to save, or use Clear Key' })
       return
@@ -80,80 +107,148 @@ export const SettingsPage = observer(function SettingsPageImpl() {
     }
   }
 
+  async function onClearData() {
+    await libraryStore.clearData()
+    toast.push({ kind: 'success', text: 'Local games and embeddings cleared' })
+  }
+
   return (
-    <form className="max-w-xl flex flex-col gap-4" onSubmit={e => e.preventDefault()}>
-      <div>
-        <label className="block text-sm font-medium mb-1">OpenAI API Key</label>
-        <div className="flex gap-2">
-          <input
+    <Stack spacing={3} maxWidth={640} component="section">
+      {!settingsStore.apiKeyPresent && (
+        <Alert severity="warning" icon={<KeyRoundedIcon fontSize="inherit" />}>
+          Add your OpenAI API key to compute embeddings and run queries.
+        </Alert>
+      )}
+
+      <Paper elevation={1} sx={{ p: { xs: 2.5, md: 3 }, borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+        <Stack spacing={1.5}>
+          <Typography variant="h6" fontWeight={700}>
+            OpenAI API Key
+          </Typography>
+          <TextField
             type={showKey ? 'text' : 'password'}
             value={apiKeyInput}
-            onChange={(e: any) => setApiKeyInput(e.target.value)}
-            className="w-full border rounded px-3 py-2"
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => setApiKeyInput(event.target.value)}
             placeholder="sk-..."
+            label="New API key"
             autoComplete="new-password"
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <IconButton onClick={() => setShowKey((prev: boolean) => !prev)} edge="end">
+                    {showKey ? <VisibilityOffRoundedIcon /> : <VisibilityRoundedIcon />}
+                  </IconButton>
+                </InputAdornment>
+              ),
+            }}
           />
-          <button type="button" onClick={() => setShowKey((s: boolean) => !s)} className="px-3 py-2 rounded border">
-            {showKey ? 'Hide' : 'Show'}
-          </button>
-          <button type="button" onClick={onTestKey} disabled={settingsStore.isTesting} className="px-3 py-2 rounded border">
-            {settingsStore.isTesting ? 'Testing…' : 'Test key'}
-          </button>
-        </div>
-        {!settingsStore.apiKeyPresent && <div className="text-xs text-red-600 mt-1">Required for embeddings and queries.</div>}
-        <div className="flex gap-2 mt-2">
-          <button type="button" onClick={onSaveKey} className="px-4 py-2 rounded bg-blue-600 text-white">Save Key</button>
-          <button type="button" onClick={onClearKey} className="px-4 py-2 rounded bg-gray-700 text-white">Clear Key</button>
-        </div>
-      </div>
+          <Stack direction="row" spacing={1.5} flexWrap="wrap">
+            <Button variant="contained" onClick={onSaveKey} startIcon={<KeyRoundedIcon />}>
+              Save key
+            </Button>
+            <Button
+              variant="outlined"
+              color="inherit"
+              onClick={onTestKey}
+              startIcon={<AutoFixHighRoundedIcon />}
+              disabled={settingsStore.isTesting}
+            >
+              {settingsStore.isTesting ? 'Testing…' : 'Test key'}
+            </Button>
+            <Button variant="outlined" color="error" onClick={onClearKey} startIcon={<DeleteSweepRoundedIcon />}>
+              Clear key
+            </Button>
+          </Stack>
+          {settingsStore.keyPreview && (
+            <Typography variant="caption" color="success.main">
+              Saved locally as {settingsStore.keyPreview}
+            </Typography>
+          )}
+          {lastTestLabel && (
+            <Typography variant="caption" color={settingsStore.lastTest?.ok ? 'success.main' : 'warning.main'}>
+              {lastTestLabel}
+            </Typography>
+          )}
+        </Stack>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium mb-1">Embedding Model</label>
-          <select
-            value={embeddingModel}
-            onChange={e => setEmbeddingModel(e.target.value)}
-            className="w-full border rounded px-3 py-2"
+        <Divider flexItem sx={{ my: 1.5 }} />
+
+        <Stack spacing={2}>
+          <Typography variant="h6" fontWeight={700}>
+            Models
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <FormControl fullWidth size="small">
+              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5 }}>
+                Embedding model
+              </Typography>
+              <Select value={embeddingModel} onChange={(event: SelectChangeEvent) => setEmbeddingModel(event.target.value)}>
+                {EMBEDDING_MODELS.map(model => (
+                  <MenuItem key={model} value={model}>
+                    {model}
+                  </MenuItem>
+                ))}
+              </Select>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                Default works well for most libraries.
+              </Typography>
+            </FormControl>
+            <FormControl fullWidth size="small">
+              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5 }}>
+                Reasoning model
+              </Typography>
+              <Select value={reasoningModel} onChange={(event: SelectChangeEvent) => setReasoningModel(event.target.value)}>
+                {REASONING_MODELS.map(model => (
+                  <MenuItem key={model} value={model}>
+                    {model}
+                  </MenuItem>
+                ))}
+              </Select>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                JSON mode and grounding prompts are handled automatically.
+              </Typography>
+            </FormControl>
+          </Stack>
+          <Stack direction="row" spacing={1.5} flexWrap="wrap">
+            <Button variant="contained" onClick={onSaveModels} startIcon={<CloudSyncRoundedIcon />}>
+              Save models
+            </Button>
+            <Button variant="outlined" color="error" onClick={onClearData} startIcon={<DeleteSweepRoundedIcon />}>
+              Clear local data
+            </Button>
+          </Stack>
+        </Stack>
+
+        {settingsStore.apiKeyPresent && libraryStore.pending > 0 && !libraryStore.embeddingRunning && (
+          <Alert
+            severity="info"
+            action={
+              <Button color="inherit" size="small" onClick={buildEmbeddings}>
+                Build embeddings ({libraryStore.pending})
+              </Button>
+            }
           >
-            {EMBEDDING_MODELS.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
-          <div className="text-xs text-gray-500 mt-1">Default is fine for most libraries.</div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">Reasoning Model</label>
-          <select
-            value={reasoningModel}
-            onChange={e => setReasoningModel(e.target.value)}
-            className="w-full border rounded px-3 py-2"
+            Some games need embeddings. Build them now to keep search sharp.
+          </Alert>
+        )}
+
+        {libraryStore.embeddingRunning && (
+          <Alert
+            severity="info"
+            action={
+              <Button color="inherit" size="small" onClick={() => libraryStore.cancelEmbeddings()}>
+                Cancel
+              </Button>
+            }
           >
-            {REASONING_MODELS.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
-          <div className="text-xs text-gray-500 mt-1">Lower temperature and JSON mode are enforced.</div>
-        </div>
-      </div>
+            Indexing {libraryStore.progress.completed}/{libraryStore.progress.total}
+          </Alert>
+        )}
 
-      <div className="flex gap-2">
-        <button type="button" onClick={onSaveModels} className="px-4 py-2 rounded bg-blue-600 text-white">Save Models</button>
-        <button type="button" onClick={() => libraryStore.clearData()} className="px-4 py-2 rounded bg-red-600 text-white">Clear Data</button>
-      </div>
-
-      {settingsStore.apiKeyPresent && libraryStore.pending > 0 && !libraryStore.embeddingRunning && (
-        <div className="flex items-center gap-2">
-          <div className="text-sm text-yellow-700">No embeddings yet or stale. Build them now?</div>
-          <button onClick={buildEmbeddings} className="px-3 py-1 rounded bg-amber-600 text-white disabled:opacity-50">
-            Build embeddings ({libraryStore.pending})
-          </button>
-        </div>
-      )}
-      {libraryStore.embeddingRunning && (
-        <div className="text-sm text-gray-700 dark:text-gray-300">
-          Indexing {libraryStore.progress.completed}/{libraryStore.progress.total}
-          <button type="button" onClick={() => libraryStore.cancelEmbeddings()} className="ml-2 px-3 py-1 rounded bg-gray-600 text-white">Cancel</button>
-        </div>
-      )}
-
-      <div className="text-xs text-gray-600">Your key is stored locally in IndexedDB and used only from your browser.</div>
-      <div className="text-xs text-gray-600">Games: {libraryStore.counts.games} • Embeddings: {libraryStore.counts.embeddings}</div>
-    </form>
+        <Typography variant="caption" color="text.secondary">
+          Your key stays in IndexedDB and is never uploaded. Games: {libraryStore.counts.games} • Embeddings: {libraryStore.counts.embeddings}
+        </Typography>
+      </Paper>
+    </Stack>
   )
 })

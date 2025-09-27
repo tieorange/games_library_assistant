@@ -1,21 +1,30 @@
 import React from 'react'
+import { Box, LinearProgress, Typography } from '@mui/material'
 
 type Props = { value: number; className?: string }
 
 export function ScoreBar({ value, className }: Props) {
   const clamped = Math.max(0, Math.min(1, value || 0))
   const pct = Math.round(clamped * 100)
-  // Color from red -> yellow -> green
-  const hue = Math.round(120 * clamped) // 0=red,120=green
+
   return (
-    <div className={`flex items-center gap-2 ${className || ''}`}>
-      <div className="flex-1 h-2 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden">
-        <div
-          className="h-full transition-[width] duration-300"
-          style={{ width: `${pct}%`, backgroundColor: `hsl(${hue} 80% 45%)` }}
-        />
-      </div>
-      <div className="w-10 text-right text-xs text-gray-700 dark:text-gray-300 tabular-nums">{pct}%</div>
-    </div>
+    <Box className={className} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <LinearProgress
+        variant="determinate"
+        value={pct}
+        sx={{
+          flex: 1,
+          height: 8,
+          borderRadius: 999,
+          '& .MuiLinearProgress-bar': {
+            borderRadius: 999,
+            backgroundImage: 'linear-gradient(90deg, #ff6b6b, #ffd166, #06d6a0)',
+          },
+        }}
+      />
+      <Typography variant="caption" color="text.secondary" sx={{ width: 36, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+        {pct}%
+      </Typography>
+    </Box>
   )
 }

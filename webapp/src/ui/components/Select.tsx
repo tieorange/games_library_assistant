@@ -1,4 +1,5 @@
 import React from 'react'
+import { FormControl, InputLabel, MenuItem, Select as MuiSelect } from '@mui/material'
 
 type Option = { label: string; value: string }
 type Props = {
@@ -11,19 +12,23 @@ type Props = {
 }
 
 export function Select({ label, value, onChange, options, className, disabled }: Props) {
+  const labelId = React.useId()
+
   return (
-    <label className={`inline-flex flex-col gap-1 ${className || ''}`}>
-      {label && <span className="text-sm font-medium">{label}</span>}
-      <select
+    <FormControl size="small" className={className} disabled={disabled} sx={{ minWidth: 160 }}>
+      {label && <InputLabel id={labelId}>{label}</InputLabel>}
+      <MuiSelect
+        labelId={label ? labelId : undefined}
+        label={label}
         value={value}
-        onChange={e => onChange(e.target.value)}
-        disabled={disabled}
-        className="appearance-none w-full border rounded px-3 py-2 bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600"
+        onChange={event => onChange(event.target.value as string)}
       >
-        {options.map(o => (
-          <option key={o.value} value={o.value}>{o.label}</option>
+        {options.map(option => (
+          <MenuItem key={option.value} value={option.value}>
+            {option.label}
+          </MenuItem>
         ))}
-      </select>
-    </label>
+      </MuiSelect>
+    </FormControl>
   )
 }

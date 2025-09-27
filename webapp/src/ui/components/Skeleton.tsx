@@ -1,15 +1,13 @@
 import React from 'react'
+import { Skeleton as MuiSkeleton, SkeletonProps } from '@mui/material'
 
-type Props = { className?: string }
+type Props = {
+  variant?: SkeletonProps['variant']
+  width?: SkeletonProps['width']
+  height?: SkeletonProps['height']
+  sx?: SkeletonProps['sx']
+}
 
-export function Skeleton({ className }: Props) {
-  return (
-    <div
-      className={
-        'animate-pulse bg-gradient-to-r from-gray-200 via-gray-100 to-gray-200 dark:from-gray-700 dark:via-gray-600 dark:to-gray-700 rounded ' +
-        (className || '')
-      }
-      aria-hidden="true"
-    />
-  )
+export function Skeleton({ variant = 'rounded', width = '100%', height = 24, sx }: Props) {
+  return <MuiSkeleton variant={variant} width={width} height={height} sx={sx} />
 }
