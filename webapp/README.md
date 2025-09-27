@@ -141,3 +141,25 @@ See src/infrastructure/config/constants.ts:
     - hooks/ (useLiveCounts)
     - state/ (toast with offline/online toasts)
     - app/ (ErrorBoundary)
+
+
+## Architecture (OOP + MobX)
+
+- Layers
+  - Infrastructure (IndexedDB, OpenAI, Repos)
+    - Repositories (class-based): [GamesRepository](webapp/src/infrastructure/repositories/gamesRepo.ts:1), [EmbeddingsRepository](webapp/src/infrastructure/repositories/embeddingsRepo.ts:1), [SettingsRepository](webapp/src/infrastructure/repositories/settingsRepo.ts:1)
+    - OpenAI client (class-based): [OpenAIClient](webapp/src/infrastructure/openai/OpenAIClient.ts:1)
+  - Application (Use-case Services, no UI state)
+    - [SettingsService](webapp/src/application/services/SettingsService.ts:1), [ImportService](webapp/src/application/services/ImportService.ts:1), [EmbeddingService](webapp/src/application/services/EmbeddingService.ts:1), [QueryService.runQuery()](webapp/src/application/services/QueryService.ts:1)
+  - UI (React + MobX)
+    - Root/Stores wiring: [RootStore](webapp/src/ui/state/stores/RootStore.ts:1), [StoreProvider](webapp/src/ui/state/StoreProvider.tsx:1)
+    - Stores (observable UI state): [SettingsStore](webapp/src/ui/state/stores/SettingsStore.ts:1), [LibraryStore](webapp/src/ui/state/stores/LibraryStore.ts:1), [QueryStore](webapp/src/ui/state/stores/QueryStore.ts:1)
+    - Pages (observer) use Stores: Settings, Library, Query
+
+- Dependency flow
+  - UI Pages -> MobX Stores -> Services -> Repositories/OpenAI -> IndexedDB/Network
+
+- Notes
+  - Keep offline-first, ErrorBoundary, cancelation, timeouts/retries, Result pattern.
+  - “Use all embeddings” is driven by [QueryStore](webapp/src/ui/state/stores/QueryStore.ts:1) and processed by [QueryService.runQuery()](webapp/src/application/services/QueryService.ts:1).
+  - All dependencies are configured centrally in [RootStore](webapp/src/ui/state/stores/RootStore.ts:1) and provided via [StoreProvider](webapp/src/ui/state/StoreProvider.tsx:1).
