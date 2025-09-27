@@ -1,9 +1,9 @@
 export type Platform = 'PS5' | 'PS4'
 
 export type Players = {
-  min: number
-  max: number
-  mode: 'single' | 'coop' | 'multiplayer'
+  min?: number
+  max?: number
+  mode?: 'single' | 'coop' | 'multiplayer'
 }
 
 export type GameDetails = {
@@ -26,6 +26,13 @@ export type Game = {
   librarySource: string
   tags: string[]
   details?: GameDetails
+}
+
+export type UserProfile = {
+  uid: string
+  displayName?: string
+  email?: string
+  photoURL?: string
 }
 
 export type Settings = {

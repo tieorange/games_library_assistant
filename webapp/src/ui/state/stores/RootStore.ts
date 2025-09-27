@@ -3,17 +3,21 @@ import EmbeddingsRepository from '../../../infrastructure/repositories/embedding
 import SettingsRepository, { DEFAULT_SETTINGS } from '../../../infrastructure/repositories/settingsRepo'
 import OpenAIClient from '../../../infrastructure/openai/OpenAIClient'
 import GamebrainClient from '../../../infrastructure/gamebrain/GamebrainClient'
+import FirebaseGamesRepository from '../../../infrastructure/firebase/gamesRepo'
 
 import SettingsService from '../../../application/services/SettingsService'
 import ImportService from '../../../application/services/ImportService'
 import EmbeddingService from '../../../application/services/EmbeddingService'
 import QueryService from '../../../application/services/QueryService'
 import GameDetailsService from '../../../application/services/GameDetailsService'
+import AuthService from '../../../application/services/AuthService'
+import CloudSyncService from '../../../application/services/CloudSyncService'
 
 // Stores (created later in this refactor)
 import SettingsStore from './SettingsStore'
 import LibraryStore from './LibraryStore'
 import QueryStore from './QueryStore'
+import AuthStore from './AuthStore'
 
 export default class RootStore {
   // Infrastructure
@@ -21,6 +25,7 @@ export default class RootStore {
   readonly embeddingsRepo: EmbeddingsRepository
   readonly settingsRepo: SettingsRepository
   readonly gamebrainClient: GamebrainClient
+  readonly firebaseGamesRepo: FirebaseGamesRepository
 
   // OpenAI client wired via accessors
   readonly openAI: OpenAIClient
@@ -31,8 +36,11 @@ export default class RootStore {
   readonly embeddingService: EmbeddingService
   readonly queryService: QueryService
   readonly gameDetailsService: GameDetailsService
+  readonly authService: AuthService
+  readonly cloudSyncService: CloudSyncService
 
   // UI stores
+  readonly authStore: AuthStore
   readonly settingsStore: SettingsStore
   readonly libraryStore: LibraryStore
   readonly queryStore: QueryStore
@@ -47,6 +55,7 @@ export default class RootStore {
     this.embeddingsRepo = new EmbeddingsRepository()
     this.settingsRepo = new SettingsRepository()
     this.gamebrainClient = new GamebrainClient()
+    this.firebaseGamesRepo = new FirebaseGamesRepository()
 
     // In-memory mirrors used by OpenAIClient getters
     this.currentKey = undefined
@@ -67,11 +76,14 @@ export default class RootStore {
     this.embeddingService = new EmbeddingService(this.embeddingsRepo, this.gamesRepo, this.openAI, this.settingsRepo)
     this.queryService = new QueryService(this.embeddingsRepo, this.gamesRepo, this.openAI)
     this.gameDetailsService = new GameDetailsService(this.gamesRepo, this.gamebrainClient)
+    this.authService = new AuthService()
+    this.cloudSyncService = new CloudSyncService(this.gamesRepo, this.firebaseGamesRepo)
 
     // Stores
     this.settingsStore = new SettingsStore(this, this.settingsService, this.openAI)
-    this.libraryStore = new LibraryStore(this, this.importService, this.embeddingService, this.gameDetailsService)
+    this.libraryStore = new LibraryStore(this, this.importService, this.embeddingService, this.gameDetailsService, this.cloudSyncService)
     this.queryStore = new QueryStore(this, this.queryService)
+    this.authStore = new AuthStore(this, this.authService, this.cloudSyncService)
   }
 
   // Called by SettingsStore after loading/saving settings

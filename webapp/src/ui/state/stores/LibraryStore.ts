@@ -7,6 +7,7 @@ import type { Game } from '../../../domain/types'
 import { buildGameText } from '../../../domain/text'
 import { sha256Hex } from '../../../infrastructure/vector/text'
 import GameDetailsService from '../../../application/services/GameDetailsService'
+import CloudSyncService from '../../../application/services/CloudSyncService'
 
 type Filters = { platform: 'All' | 'PS5' | 'PS4'; psPlus: boolean }
 type SortKey = 'title' | 'lastPlayed_desc' | 'purchased_desc'
@@ -31,7 +32,8 @@ export default class LibraryStore {
     private readonly root: RootStore,
     private readonly importService: ImportService,
     private readonly embeddingService: EmbeddingService,
-    private readonly detailsService: GameDetailsService
+    private readonly detailsService: GameDetailsService,
+    private readonly cloudSync: CloudSyncService
   ) {
     makeAutoObservable(this, { shown: false }, { autoBind: true })
     this.refreshCounts()
@@ -106,6 +108,7 @@ export default class LibraryStore {
           const refreshed = await this.root.gamesRepo.getAll()
           runInAction(() => { this.list = refreshed })
           await this.recalcPending()
+          await this.syncRemote()
         }
       })
       .finally(() => {
@@ -131,6 +134,7 @@ export default class LibraryStore {
         return res
       }
       await Promise.all([this.loadList(), this.refreshCounts(), this.recalcPending()])
+      await this.syncRemote()
       return res
     } finally {
       runInAction(() => { this.importing = false })
@@ -164,5 +168,15 @@ export default class LibraryStore {
       this.pending = 0
       this.progress = { completed: 0, total: 0 }
     })
+    await this.syncRemote()
+  }
+
+  private async syncRemote() {
+    const uid = this.root.authStore?.user?.uid
+    if (!uid) return
+    const res = await this.cloudSync.syncLocalToRemote(uid)
+    if (!res.ok) {
+      console.warn('Cloud sync push failed', res.message)
+    }
   }
 }

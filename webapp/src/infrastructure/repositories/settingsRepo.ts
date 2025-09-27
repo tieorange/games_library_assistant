@@ -5,23 +5,27 @@ export const DEFAULT_SETTINGS: Settings = {
   id: 'default',
   embeddingModel: 'text-embedding-3-small',
   reasoningModel: 'gpt-4o-mini',
+  apiKey: undefined,
 }
 
 export default class SettingsRepository {
   constructor(private readonly _db = db) {}
 
   async get(): Promise<Settings> {
-    const s = await db.settings.get('default')
-    if (!s) {
-      await db.settings.put(DEFAULT_SETTINGS)
-      return DEFAULT_SETTINGS
+    const persisted = await db.settings.get('default')
+    const merged: Settings = {
+      ...DEFAULT_SETTINGS,
+      ...persisted,
     }
-    return { ...DEFAULT_SETTINGS, ...s }
+    return merged
   }
 
   async save(partial: Partial<Settings>): Promise<Settings> {
     const curr = await this.get()
-    const updated = { ...curr, ...partial }
+    const updated: Settings = {
+      ...curr,
+      ...partial,
+    }
     await withTx('rw', async () => {
       await db.settings.put(updated)
     })
