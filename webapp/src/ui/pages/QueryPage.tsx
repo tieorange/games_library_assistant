@@ -8,6 +8,7 @@ import { isValidApiKey } from '../../infrastructure/openai/client'
 import { Card } from '../components/Card'
 import { ScoreBar } from '../components/ScoreBar'
 import { Progress } from '../components/Progress'
+import { createCancelable } from '../../application/cancellation'
 
 function highlight(text: string, query: string): React.ReactNode {
   const q = query.trim().toLowerCase()
@@ -39,6 +40,9 @@ export function QueryPage() {
   const [meta, setMeta] = useState<{
     kRequested: number; kUsed: number; embeddingsCount: number; matchesTotal: number; mappedCount: number; unmappedCount: number; elapsedMs: number; useAll: boolean
   } | null>(null)
+  const [cancelCtl, setCancelCtl] = useState<ReturnType<typeof createCancelable> | null>(null)
+  const [canceledAtMs, setCanceledAtMs] = useState<number | null>(null)
+  const [startMs, setStartMs] = useState<number | null>(null)
 
   const [useAll, setUseAll] = useState<boolean>(() => {
     const v = localStorage.getItem('query_use_all')
@@ -58,11 +62,26 @@ export function QueryPage() {
 
 
   async function onRun() {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.push({ kind: 'info', text: 'You are offline. Connect to the internet to run a query.' })
+      return
+    }
     try {
       setLoading(true)
       setMeta(null)
-      const out = await runQuery(q, Math.max(1, Math.min(100, k)), { useAll })
+      setResults([])
+      setCanceledAtMs(null)
+      const c = createCancelable()
+      setCancelCtl(c)
+      setStartMs(performance.now())
+      const out = await runQuery(q, Math.max(1, Math.min(100, k)), { useAll, signal: c.signal })
       if (!out.ok) {
+        if (c.signal.aborted) {
+          const dur = performance.now() - (startMs ?? performance.now())
+          setCanceledAtMs(dur)
+          toast.push({ kind: 'info', text: `Query canceled after ${Math.round(dur/1000)}s` })
+          return
+        }
         if (out.code === 'NO_API_KEY') {
           toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
         } else if (out.code === 'NO_EMBEDDINGS') {
@@ -79,11 +98,22 @@ export function QueryPage() {
       setMeta(out.meta)
       setInvalidKey(false)
     } catch (e: any) {
-      console.error(e)
-      toast.push({ kind: 'error', text: e.message || 'Query failed' })
+      if (cancelCtl?.signal.aborted) {
+        const dur = performance.now() - (startMs ?? performance.now())
+        setCanceledAtMs(dur)
+        toast.push({ kind: 'info', text: `Query canceled after ${Math.round(dur/1000)}s` })
+      } else {
+        console.error(e)
+        toast.push({ kind: 'error', text: e.message || 'Query failed' })
+      }
     } finally {
       setLoading(false)
+      setCancelCtl(null)
     }
+  }
+
+  function onCancel() {
+    cancelCtl?.cancel()
   }
 
   async function indexNow() {
@@ -107,7 +137,8 @@ export function QueryPage() {
     }
   }
 
-  const canRun = !!hasKey && counts.embeddings > 0 && q.trim().length > 0 && !loading
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine
+  const canRun = !!hasKey && counts.embeddings > 0 && q.trim().length > 0 && !loading && online
 
   return (
     <div className="flex flex-col gap-4">
@@ -124,15 +155,16 @@ export function QueryPage() {
               <input type="range" min={1} max={100} value={k} onChange={(e: any) => setK(Number(e.target.value))} className="flex-1"/>
             </>
           )}
-          <button onClick={onRun} disabled={!canRun} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50 flex items-center gap-2">
-            {loading && (
-              <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-              </svg>
-            )}
-            <span>{loading ? 'Running' : 'Run'}</span>
-          </button>
+          {!loading ? (
+            <button onClick={onRun} disabled={!canRun} className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50 flex items-center gap-2">
+              <span>Run</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button onClick={onCancel} className="px-3 py-2 rounded bg-gray-600 text-white">Cancel</button>
+              <div className="text-sm text-gray-700 dark:text-gray-300">Running…</div>
+            </div>
+          )}
         </div>
         {useAll ? (
           <div className="text-xs text-gray-600 dark:text-gray-300">We’ll use all {counts.embeddings} embeddings.</div>

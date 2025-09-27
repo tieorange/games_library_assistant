@@ -41,6 +41,39 @@ export function ToastHost({ children }: { children?: any }) {
     return () => clearInterval(id)
   }, [paused])
 
+  // Online/offline awareness toasts (debounced)
+  useEffect(() => {
+    let lastOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
+    let timer: any = null
+    function notify(text: string, kind: Toast['kind']) {
+      clearTimeout(timer)
+      timer = setTimeout(() => push({ kind, text }), 300)
+    }
+    function onOnline() {
+      if (!lastOnline) {
+        notify('Back online', 'success')
+        lastOnline = true
+      }
+    }
+    function onOffline() {
+      if (lastOnline) {
+        notify('You are offline', 'info')
+        lastOnline = false
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline)
+      window.addEventListener('offline', onOffline)
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline)
+        window.removeEventListener('offline', onOffline)
+      }
+      clearTimeout(timer)
+    }
+  }, [push])
+
   const remove = (id: number) => setToasts(prev => prev.filter(t => t.id !== id))
 
   return (

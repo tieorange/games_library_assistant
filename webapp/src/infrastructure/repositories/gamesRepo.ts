@@ -1,11 +1,13 @@
-import { db } from '../db/db'
+import { db, withTx } from '../db/db'
 import type { Game } from '../../domain/types'
 import type { GameRow } from '../db/schema'
 
 export const gamesRepo = {
   async upsertMany(games: Game[]) {
     const now = Date.now()
-    await db.games.bulkPut(games.map(g => ({ id: g.id, game: g, updatedAt: now } as GameRow)))
+    await withTx('rw', async () => {
+      await db.games.bulkPut(games.map(g => ({ id: g.id, game: g, updatedAt: now } as GameRow)))
+    })
   },
   async getAll(): Promise<Game[]> {
     const rows = await db.games.toArray()
@@ -16,7 +18,9 @@ export const gamesRepo = {
     return row?.game
   },
   async clear() {
-    await db.games.clear()
+    await withTx('rw', async () => {
+      await db.games.clear()
+    })
   },
   async count(): Promise<number> {
     return db.games.count()

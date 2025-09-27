@@ -1,9 +1,21 @@
 import { settingsRepo } from '../repositories/settingsRepo'
 import { strictJsonMatchesSchema } from '../../domain/validation'
+import { OPENAI_MAX_RETRIES, OPENAI_RETRY_BASE_MS, OPENAI_TIMEOUT_MS } from '../config/constants'
+import { logger } from '../logging/logger'
+import type { Result } from '../../domain/types'
 
 const EMB_URL = 'https://api.openai.com/v1/embeddings'
 const CHAT_URL = 'https://api.openai.com/v1/chat/completions'
-const DEBUG = false
+const DEBUG = false as const
+
+export type OpenAIErrorCode =
+  | 'TIMEOUT'
+  | 'NETWORK'
+  | 'RATE_LIMIT'
+  | 'SERVER'
+  | 'UNAUTHORIZED'
+  | 'INVALID_KEY'
+  | 'BAD_REQUEST'
 
 export function normalizeApiKey(input: string): string {
   const trimmed = (input || '').trim().replace(/\s+/g, ' ')
@@ -17,63 +29,157 @@ export function isValidApiKey(key: string): boolean {
   return /^sk-[A-Za-z0-9\-_]{20,}$/.test(key)
 }
 
-async function requireKey() {
-  const s = await settingsRepo.get()
-  if (!s.apiKey) throw new Error('OpenAI API key missing. Set it in Settings.')
-  return s
+type FetchRetryOpts = {
+  method: 'POST'
+  url: string
+  headers: Record<string, string>
+  body: any
+  signal?: AbortSignal
+  timeoutMs?: number
+  maxRetries?: number
+  retryBaseMs?: number
 }
 
-export async function embedTexts(texts: string[]): Promise<number[][]> {
-  if (!texts.length) return []
-  const s = await requireKey()
-  const key = normalizeApiKey(s.apiKey || '')
-  if (!isValidApiKey(key)) {
-    const err = new Error('Invalid OpenAI API key')
-    ;(err as any).name = 'OpenAIKeyInvalid'
-    throw err
+async function fetchWithRetry(opts: FetchRetryOpts): Promise<Result<Response>> {
+  const {
+    url, method, headers, body, signal,
+    timeoutMs = OPENAI_TIMEOUT_MS,
+    maxRetries = OPENAI_MAX_RETRIES,
+    retryBaseMs = OPENAI_RETRY_BASE_MS,
+  } = opts
+
+  let attempt = 0
+  while (true) {
+    attempt++
+    const ac = new AbortController()
+    const timers: number[] = []
+    const onAbort = () => ac.abort()
+    try {
+      if (signal) {
+        if (signal.aborted) {
+          return { ok: false, code: 'NETWORK', message: 'Aborted' }
+        }
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+      // Timeout
+      const t = setTimeout(() => ac.abort(), timeoutMs) as unknown as number
+      timers.push(t)
+
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: JSON.stringify(body),
+        signal: ac.signal,
+      })
+
+      // Map known auth cases
+      if (res.status === 401) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Unauthorized (invalid key or not permitted)' }
+      }
+
+      // Retryable statuses
+      if (res.status === 429 || (res.status >= 500 && res.status <= 599)) {
+        if (attempt <= maxRetries + 1) {
+          const backoff = Math.round(retryBaseMs * Math.pow(2, attempt - 1) + Math.random() * 100)
+          if (DEBUG) logger.warn('Retrying OpenAI request', { attempt, status: res.status, backoff })
+          await new Promise(r => setTimeout(r, backoff))
+          continue
+        }
+        return {
+          ok: false,
+          code: res.status === 429 ? 'RATE_LIMIT' : 'SERVER',
+          message: `OpenAI error ${res.status}`,
+        }
+      }
+
+      // Non-OK map
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '')
+        return { ok: false, code: 'BAD_REQUEST', message: `OpenAI request failed: ${txt || res.status}` }
+      }
+
+      return { ok: true, value: res }
+    } catch (e: any) {
+      if (e?.name === 'AbortError') {
+        // Distinguish timeout vs user abort is difficult here; treat as TIMEOUT when due to our timeout.
+        // If caller provided signal and aborted, treat as NETWORK generic abort.
+        const code: OpenAIErrorCode = signal?.aborted ? 'NETWORK' : 'TIMEOUT'
+        return { ok: false, code, message: code === 'TIMEOUT' ? 'Request timed out' : 'Request aborted' }
+      }
+      // Network error
+      if (attempt <= maxRetries + 1) {
+        const backoff = Math.round(retryBaseMs * Math.pow(2, attempt - 1) + Math.random() * 100)
+        if (DEBUG) logger.warn('Retrying OpenAI request after network error', { attempt, error: String(e), backoff })
+        await new Promise(r => setTimeout(r, backoff))
+        continue
+      }
+      return { ok: false, code: 'NETWORK', message: 'Network error contacting OpenAI' }
+    } finally {
+      if (signal) signal.removeEventListener('abort', onAbort)
+      for (const id of timers) clearTimeout(id as any)
+    }
   }
-  const res = await fetch(EMB_URL, {
+}
+
+type EmbedOpts = { signal?: AbortSignal }
+export async function embedTexts(texts: string[], opts?: EmbedOpts): Promise<Result<number[][]>> {
+  if (!texts.length) return { ok: true, value: [] }
+
+  const s = await settingsRepo.get()
+  const key = normalizeApiKey(s.apiKey || '')
+  if (!key) {
+    return { ok: false, code: 'UNAUTHORIZED', message: 'OpenAI API key missing. Set it in Settings.' }
+  }
+  if (!isValidApiKey(key)) {
+    return { ok: false, code: 'INVALID_KEY', message: 'Invalid OpenAI API key' }
+  }
+
+  const res = await fetchWithRetry({
+    url: EMB_URL,
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${key}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({
+    body: {
       model: s.embeddingModel,
       input: texts
-    })
+    },
+    signal: opts?.signal,
   })
-  if (res.status === 401) {
-    const _ = await res.text().catch(() => '')
-    const err = new Error('Invalid OpenAI API key')
-    ;(err as any).name = 'OpenAIKeyUnauthorized'
-    throw err
+
+  if (!res.ok) return res
+
+  try {
+    const data = await res.value.json()
+    const vectors = data.data.map((d: any) => d.embedding as number[])
+    return { ok: true, value: vectors }
+  } catch {
+    return { ok: false, code: 'SERVER', message: 'Malformed embeddings response' }
   }
-  if (!res.ok) {
-    const msg = await res.text()
-    throw new Error('Embedding request failed: ' + msg)
-  }
-  const data = await res.json()
-  return data.data.map((d: any) => d.embedding as number[])
 }
 
-type MatchJSON = { matches: { id: string, score: number, reason: string }[] }
+export type MatchJSON = { matches: { id: string, score: number, reason: string }[] }
 
-export async function chatStrictJSON(system: string, user: string): Promise<MatchJSON> {
-  const s = await requireKey()
+type ChatOpts = { signal?: AbortSignal }
+export async function chatStrictJSON(system: string, user: string, opts?: ChatOpts): Promise<Result<MatchJSON>> {
+  const s = await settingsRepo.get()
   const key = normalizeApiKey(s.apiKey || '')
-  if (!isValidApiKey(key)) {
-    const err = new Error('Invalid OpenAI API key')
-    ;(err as any).name = 'OpenAIKeyInvalid'
-    throw err
+  if (!key) {
+    return { ok: false, code: 'UNAUTHORIZED', message: 'OpenAI API key missing. Set it in Settings.' }
   }
-  const res = await fetch(CHAT_URL, {
+  if (!isValidApiKey(key)) {
+    return { ok: false, code: 'INVALID_KEY', message: 'Invalid OpenAI API key' }
+  }
+
+  const res = await fetchWithRetry({
+    url: CHAT_URL,
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${key}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({
+    body: {
       model: s.reasoningModel,
       messages: [
         { role: 'system', content: system },
@@ -81,85 +187,81 @@ export async function chatStrictJSON(system: string, user: string): Promise<Matc
       ],
       response_format: { type: 'json_object' },
       temperature: 0
-    })
+    },
+    signal: opts?.signal,
   })
-  if (res.status === 401) {
-    const _ = await res.text().catch(() => '')
-    const err = new Error('Invalid OpenAI API key')
-    ;(err as any).name = 'OpenAIKeyUnauthorized'
-    throw err
-  }
-  if (!res.ok) {
-    const msg = await res.text()
-    throw new Error('Chat request failed: ' + msg)
-  }
-  const data = await res.json()
-  const content = data.choices?.[0]?.message?.content
-  if (!content) throw new Error('Empty response from model')
 
-  // Try to parse JSON with fallbacks for common wrapper formats
-  let obj: any
+  if (!res.ok) return res
+
   try {
-    obj = JSON.parse(content)
-  } catch {
-    // Attempt to strip markdown code fences and extract JSON object/array
-    let cleaned = content.trim()
-    if (cleaned.startsWith('```')) {
-      cleaned = cleaned.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
+    const data = await res.value.json()
+    const content = data.choices?.[0]?.message?.content
+    if (!content) {
+      return { ok: false, code: 'SERVER', message: 'Empty response from model' }
     }
-    const objStart = cleaned.indexOf('{')
-    const objEnd = cleaned.lastIndexOf('}')
-    const arrStart = cleaned.indexOf('[')
-    const arrEnd = cleaned.lastIndexOf(']')
-    const candidate =
-      (objStart !== -1 && objEnd !== -1 && objEnd > objStart)
-        ? cleaned.slice(objStart, objEnd + 1)
-        : (arrStart !== -1 && arrEnd !== -1 && arrEnd > arrStart)
-          ? cleaned.slice(arrStart, arrEnd + 1)
-          : ''
+
+    let obj: any
     try {
-      obj = JSON.parse(candidate)
+      obj = JSON.parse(content)
     } catch {
-      if (DEBUG) console.warn('Raw model content (invalid JSON):', content)
-      throw new Error('Model returned malformed JSON')
+      let cleaned = content.trim()
+      if (cleaned.startsWith('```')) {
+        cleaned = cleaned.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
+      }
+      const objStart = cleaned.indexOf('{')
+      const objEnd = cleaned.lastIndexOf('}')
+      const arrStart = cleaned.indexOf('[')
+      const arrEnd = cleaned.lastIndexOf(']')
+      const candidate =
+        (objStart !== -1 && objEnd !== -1 && objEnd > objStart)
+          ? cleaned.slice(objStart, objEnd + 1)
+          : (arrStart !== -1 && arrEnd !== -1 && arrEnd > arrStart)
+            ? cleaned.slice(arrStart, arrEnd + 1)
+            : ''
+      try {
+        obj = JSON.parse(candidate)
+      } catch {
+        if (DEBUG) logger.warn('Raw model content (invalid JSON):', content)
+        return { ok: false, code: 'SERVER', message: 'Model returned malformed JSON' }
+      }
     }
-  }
 
-  // Validate against strict schema
-  const direct = strictJsonMatchesSchema.safeParse(obj)
-  if (direct.success) return direct.data
+    const direct = strictJsonMatchesSchema.safeParse(obj)
+    if (direct.success) return { ok: true, value: direct.data }
 
-  // Coerce common alternative shapes into expected schema (robustness)
-  const altList =
-    (Array.isArray(obj?.matches) ? obj.matches :
-    Array.isArray(obj?.top_games) ? obj.top_games :
-    Array.isArray(obj?.results) ? obj.results :
-    Array.isArray(obj?.recommendations) ? obj.recommendations :
-    Array.isArray(obj?.games) ? obj.games :
-    Array.isArray(obj?.items) ? obj.items :
-    null) as any[] | null
+    const altList =
+      (Array.isArray(obj?.matches) ? obj.matches :
+      Array.isArray(obj?.top_games) ? obj.top_games :
+      Array.isArray(obj?.results) ? obj.results :
+      Array.isArray(obj?.recommendations) ? obj.recommendations :
+      Array.isArray(obj?.games) ? obj.games :
+      Array.isArray(obj?.items) ? obj.items :
+      null) as any[] | null
 
-  if (altList) {
-    const mapped = altList.map((it: any) => ({
-      id: it?.id ?? it?.gameId ?? it?.game?.id ?? '',
-      score: typeof it?.score === 'number'
-        ? it.score
-        : (typeof it?.similarity === 'number' ? it.similarity : 0),
-      reason: typeof it?.reason === 'string'
-        ? it.reason
-        : (typeof it?.facts === 'string'
-          ? it.facts
-          : (typeof it?.title === 'string' ? it.title : ''))
-    })).filter((m: any) => typeof m.id === 'string' && m.id.length > 0)
+    if (altList) {
+      const mapped = altList.map((it: any) => ({
+        id: it?.id ?? it?.gameId ?? it?.game?.id ?? '',
+        score: typeof it?.score === 'number'
+          ? it.score
+          : (typeof it?.similarity === 'number' ? it.similarity : 0),
+        reason: typeof it?.reason === 'string'
+          ? it.reason
+          : (typeof it?.facts === 'string'
+            ? it.facts
+            : (typeof it?.title === 'string' ? it.title : ''))
+      })).filter((m: any) => typeof m.id === 'string' && m.id.length > 0)
 
-    const coerced = { matches: mapped }
-    const coercedParsed = strictJsonMatchesSchema.safeParse(coerced)
-    if (coercedParsed.success) {
-      if (DEBUG) console.debug('Coerced model JSON to expected schema')
-      return coercedParsed.data
+      const coerced = { matches: mapped }
+      const coercedParsed = strictJsonMatchesSchema.safeParse(coerced)
+      if (coercedParsed.success) {
+        if (DEBUG) logger.debug('Coerced model JSON to expected schema')
+        return { ok: true, value: coercedParsed.data }
+      }
     }
-  }
 
-  if (DEBUG) console.warn('Model JSON failed schema validation:', obj)
-  throw new Error('Model returned malformed JSON')
+    if (DEBUG) logger.warn('Model JSON failed schema validation:', obj)
+    return { ok: false, code: 'SERVER', message: 'Model returned malformed JSON' }
+  } catch {
+    return { ok: false, code: 'SERVER', message: 'Malformed chat response' }
+  }
 }

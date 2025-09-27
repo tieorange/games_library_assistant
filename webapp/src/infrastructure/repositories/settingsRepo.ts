@@ -1,4 +1,4 @@
-import { db } from '../db/db'
+import { db, withTx } from '../db/db'
 import type { Settings } from '../../domain/types'
 
 const DEFAULT_SETTINGS: Settings = {
@@ -19,7 +19,9 @@ export const settingsRepo = {
   async set(partial: Partial<Settings>): Promise<Settings> {
     const curr = await settingsRepo.get()
     const updated = { ...curr, ...partial }
-    await db.settings.put(updated)
+    await withTx('rw', async () => {
+      await db.settings.put(updated)
+    })
     return updated
   }
 }

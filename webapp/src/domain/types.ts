@@ -55,3 +55,10 @@ export type EmbeddingRecord = {
   updatedAt: number
   textHash: string
 }
+
+/**
+ * Result normalization primitive used across application layer and infra wrappers.
+ */
+export type Result<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: string; message: string }

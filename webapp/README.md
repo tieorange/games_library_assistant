@@ -55,25 +55,89 @@ No backend. Your data and API key stay in your browser.
 - No server. All library data and your key persist only in your browser via IndexedDB.
 - Calls to OpenAI happen only when computing embeddings or running a query.
 
-## Troubleshooting
-- If you see “OpenAI API key missing”, set it in Settings.
-- If the import file is invalid, ensure it is either:
-  - an array of Game objects, or
-  - an object with shape { version, exportedAt?, games: Game[] }.
-- If the model returns malformed JSON, an error toast appears and raw content is logged to the console.
+## Stability and resilience
+
+This refactor strengthens the app for stability, offline behavior, and clearer boundaries.
+
+Key improvements:
+- Global error boundary
+  - A global ErrorBoundary (ui/app/ErrorBoundary.tsx) wraps the app shell to prevent unexpected UI crashes and allow quick recovery via a Reload action.
+- OpenAI client robustness
+  - Timeouts with AbortController (default 30s).
+  - Retries with exponential backoff for 429/5xx (limited attempts).
+  - Structured error codes: TIMEOUT, NETWORK, RATE_LIMIT, SERVER, UNAUTHORIZED, INVALID_KEY, BAD_REQUEST.
+  - All OpenAI calls return Result-like objects instead of throwing for expected runtime conditions.
+- Cancellation + cooperative yielding
+  - Long-running tasks (embeddings, queries) can be canceled via Cancel buttons.
+  - Cooperative yielding between embedding batches to keep UI responsive.
+- Offline-aware UX
+  - Central online/offline listeners; debounced toasts when going offline and back online.
+  - Query/Embedding actions are gated while offline, with clear messages.
+- Persistence safety (Dexie)
+  - Versioned schema with a no-op .upgrade() hook to prevent accidental data loss on future changes.
+  - Transaction helper withTx() to avoid partial writes for bulk operations.
+- Result normalization
+  - Domain-level Result<T> type added and used by application layer to avoid throwing into UI paths.
+- Safe images
+  - SafeImage component renders a local gradient/initials placeholder on error, with no-referrer and lazy-loading.
+- Accessibility/UX
+  - Reduced-motion and color-scheme hints in CSS for smoother transitions respecting user preferences.
+- Configuration + logging
+  - Central constants (timeouts, batch sizes, clamps).
+  - Lightweight logger gated by localStorage debug flag or ?debug URL param.
+
+## Offline behavior
+
+- Fully offline:
+  - Browsing your imported library and previously computed embeddings.
+- Requires network:
+  - Building new embeddings.
+  - Running queries (embedding the question and contacting the reasoning model).
+- When offline:
+  - UI disables actions that require network and shows informative toasts.
+  - When the connection returns, a toast indicates you are back online.
+
+## Debug logs
+
+- Enable logs:
+  - Append ?debug=1 to the URL or set localStorage.setItem('debug', '1').
+- Disable logs:
+  - Append ?debug=0 to the URL or set localStorage.setItem('debug', '0').
+- Logs are emitted via a lightweight logger and are no-op unless enabled.
+
+## Known limitations
+
+- Images:
+  - Some images may fail due to source CORS. This does not affect functionality; SafeImage shows a local placeholder with initials.
+- Rate limits:
+  - Requests may hit OpenAI rate limits. The client retries with backoff (limited attempts) and surfaces a stable error message.
+
+## Configuration constants
+
+See src/infrastructure/config/constants.ts:
+- OPENAI_TIMEOUT_MS = 30000
+- OPENAI_MAX_RETRIES = 2
+- OPENAI_RETRY_BASE_MS = 600
+- EMBED_BATCH_SIZE = 32
+- QUERY_MAX_FACTS_PER_GAME = 200
+- QUERY_REASON_MAX_CHARS = 240
+- IDLE_YIELD_MS = 0
 
 ## Project structure
 - src/
   - domain/      (types, validation, text)
-  - application/ (import, embeddings, query, settings)
+  - application/ (import, embeddings, query, settings, cancellation)
   - infrastructure/
     - db/ (Dexie schema and instance)
     - repositories/ (games, embeddings, settings)
-    - openai/ (fetch clients)
+    - openai/ (client with timeout/retry/abort)
     - vector/ (similarity, text helpers)
-    - config/ (model lists)
+    - config/ (models, constants)
+    - net/ (online/offline helpers)
+    - logging/ (lightweight logger)
   - ui/
-    - components/ (Nav, FileDrop, Spinner)
+    - components/ (Nav, FileDrop, Spinner, SafeImage, etc.)
     - pages/ (Library, Query, Settings)
     - hooks/ (useLiveCounts)
-    - state/ (toast)
+    - state/ (toast with offline/online toasts)
+    - app/ (ErrorBoundary)

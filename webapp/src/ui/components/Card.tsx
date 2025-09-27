@@ -1,4 +1,5 @@
 import React from 'react'
+import { SafeImage } from './SafeImage'
 
 export type GameCardProps = {
   id?: string
@@ -14,7 +15,7 @@ export type GameCardProps = {
 
 /**
  * Game card with thumbnail, title, tags, platform badge, store link.
- * Uses referrerPolicy="no-referrer" and loading="lazy" for images.
+ * Uses SafeImage (no-referrer, lazy, safe fallback) for robustness.
  */
 export function Card({
   title,
@@ -26,31 +27,14 @@ export function Card({
   right,
   className,
 }: GameCardProps) {
-  const [imgError, setImgError] = React.useState(false)
-  const initials = React.useMemo(() => {
-    return title
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((s) => s[0]!.toUpperCase())
-      .join('')
-  }, [title])
   return (
     <article className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden flex gap-3 p-3 ${className || ''}`}>
-      {imageUrl && !imgError ? (
-        <img
-          src={imageUrl}
-          alt={title}
-          className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded"
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          onError={() => setImgError(true)}
-        />
-      ) : (
-        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-800 flex items-center justify-center select-none">
-          <span className="text-sm font-semibold text-gray-600 dark:text-gray-300">{initials}</span>
-        </div>
-      )}
+      <SafeImage
+        src={imageUrl}
+        alt={title}
+        className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded"
+        fallbackKey={title}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-semibold truncate">{title}</h3>

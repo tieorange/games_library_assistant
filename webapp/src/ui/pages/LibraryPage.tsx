@@ -15,6 +15,7 @@ import { Card } from '../components/Card'
 import { Progress } from '../components/Progress'
 import { Skeleton } from '../components/Skeleton'
 import type { Game } from '../../domain/types'
+import { createCancelable } from '../../application/cancellation'
 
 type SortKey = 'title' | 'lastPlayed_desc' | 'purchased_desc'
 
@@ -30,6 +31,7 @@ export function LibraryPage() {
   const [progress, setProgress] = useState({ embedded: 0, total: 0 })
   const [pending, setPending] = useState(0)
   const [invalidKey, setInvalidKey] = useState(false)
+  const [cancelCtl, setCancelCtl] = useState<ReturnType<typeof createCancelable> | null>(null)
 
   const shown = useMemo(() => {
     let arr = list.slice()
@@ -60,11 +62,19 @@ export function LibraryPage() {
   }
 
   async function rebuildEmbeddings() {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.push({ kind: 'info', text: 'You are offline. Connect to the internet to build embeddings.' })
+      return
+    }
     setIndexing(true)
     setProgress({ embedded: 0, total: 0 })
+    const c = createCancelable()
+    setCancelCtl(c)
     try {
-      const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }))
-      if (res.missingKey) {
+      const res = await ensureEmbeddingsForAll((done, total) => setProgress({ embedded: done, total }), { signal: c.signal })
+      if (res.canceled) {
+        toast.push({ kind: 'info', text: `Indexing canceled at ${res.embedded}/${res.total}` })
+      } else if (res.missingKey) {
         toast.push({ kind: 'error', text: 'Set your OpenAI API key in Settings to compute embeddings and run queries.' })
       } else if (res.invalidKey) {
         setInvalidKey(true)
@@ -77,8 +87,13 @@ export function LibraryPage() {
       toast.push({ kind: 'error', text: e.message || 'Indexing failed' })
     } finally {
       setIndexing(false)
+      setCancelCtl(null)
       recalcPending()
     }
+  }
+
+  function cancelIndexing() {
+    cancelCtl?.cancel()
   }
 
   async function handleFile(f: File) {
@@ -87,8 +102,13 @@ export function LibraryPage() {
       const text = await f.text()
       const json = JSON.parse(text)
       const res = await importPayload(json)
+      if (!res.ok) {
+        toast.push({ kind: 'error', text: res.message || 'Import failed' })
+        return
+      }
+      const v = res.value
       await loadList()
-      toast.push({ kind: 'success', text: `Imported ${res.upserted} games; embeddings computed: ${res.embedded}` })
+      toast.push({ kind: 'success', text: `Imported ${v.upserted} games; embeddings computed: ${v.embedded}` })
       const s = await settingsRepo.get()
       if (s.apiKey) {
         await rebuildEmbeddings()
@@ -132,14 +152,27 @@ export function LibraryPage() {
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
           <FileDrop onFile={handleFile} />
-          {pending > 0 && (
+          {pending > 0 && !indexing && (
             <button
               onClick={rebuildEmbeddings}
-              disabled={indexing || invalidKey}
+              disabled={invalidKey}
               className="px-3 py-2 rounded bg-amber-600 text-white disabled:opacity-50"
             >
-              {indexing ? `Indexing ${progress.embedded}/${progress.total}` : `Rebuild embeddings (${pending})`}
+              Rebuild embeddings ({pending})
             </button>
+          )}
+          {indexing && (
+            <>
+              <button
+                onClick={cancelIndexing}
+                className="px-3 py-2 rounded bg-gray-600 text-white"
+              >
+                Cancel
+              </button>
+              <div className="text-sm text-gray-700 dark:text-gray-300">
+                Indexing {progress.embedded}/{progress.total}
+              </div>
+            </>
           )}
           <div className="ml-auto text-xs text-gray-600 dark:text-gray-400">
             Games: {counts.games} • Embeddings: {counts.embeddings}

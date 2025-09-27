@@ -1,9 +1,11 @@
-import { db } from '../db/db'
+import { db, withTx } from '../db/db'
 import type { EmbeddingRow } from '../db/schema'
 
 export const embeddingsRepo = {
   async upsertMany(rows: EmbeddingRow[]) {
-    await db.embeddings.bulkPut(rows)
+    await withTx('rw', async () => {
+      await db.embeddings.bulkPut(rows)
+    })
   },
   async getByGameIds(ids: string[]): Promise<EmbeddingRow[]> {
     const rows = await db.embeddings.bulkGet(ids)
@@ -18,7 +20,11 @@ export const embeddingsRepo = {
   async getById(id: string) {
     return db.embeddings.get(id)
   },
-  async clear() { await db.embeddings.clear() },
+  async clear() {
+    await withTx('rw', async () => {
+      await db.embeddings.clear()
+    })
+  },
   async count(): Promise<number> { return db.embeddings.count() },
 
   // Determine which gameIds need embeddings because they are missing or stale (text changed or model changed)

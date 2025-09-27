@@ -9,5 +9,29 @@ html, body, #root {
 body {
   @apply bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100;
   margin: 0;
-  transition: background-color 150ms ease, color 150ms ease;
+}
+
+/* Prefer smoother transitions only when user does not request reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+}
+
+/* Reduce motion for users who prefer less animation */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Help UAs pick appropriate form controls and color palettes */
+@media (prefers-color-scheme: dark) {
+  body { color-scheme: dark; }
+}
+@media (prefers-color-scheme: light) {
+  body { color-scheme: light; }
 }
