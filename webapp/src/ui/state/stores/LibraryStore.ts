@@ -6,6 +6,7 @@ import { isOnline } from '../../../infrastructure/net/network'
 import type { Game } from '../../../domain/types'
 import { buildGameText } from '../../../domain/text'
 import { sha256Hex } from '../../../infrastructure/vector/text'
+import GameDetailsService from '../../../application/services/GameDetailsService'
 
 type Filters = { platform: 'All' | 'PS5' | 'PS4'; psPlus: boolean }
 type SortKey = 'title' | 'lastPlayed_desc' | 'purchased_desc'
@@ -21,13 +22,16 @@ export default class LibraryStore {
   counts = { games: 0, embeddings: 0 }
   pending = 0
   list: Game[] = []
+  private detailsPromise: Promise<void> | null = null
+  private queuedForDetails: Game[] = []
 
   private ac: AbortController | null = null
 
   constructor(
     private readonly root: RootStore,
     private readonly importService: ImportService,
-    private readonly embeddingService: EmbeddingService
+    private readonly embeddingService: EmbeddingService,
+    private readonly detailsService: GameDetailsService
   ) {
     makeAutoObservable(this, { shown: false }, { autoBind: true })
     this.refreshCounts()
@@ -58,6 +62,7 @@ export default class LibraryStore {
   async loadList() {
     const games = await this.root.gamesRepo.getAll()
     runInAction(() => { this.list = games })
+    this.ensureDetails(games)
   }
 
   async refreshCounts() {
@@ -86,6 +91,31 @@ export default class LibraryStore {
     } catch {
       // ignore compute errors for pending
     }
+  }
+
+  private ensureDetails(games: Game[]) {
+    if (!games.length) return
+    if (this.detailsPromise) {
+      this.queuedForDetails = games
+      return
+    }
+    this.detailsPromise = this.detailsService
+      .enrichGames(games)
+      .then(async updated => {
+        if (updated > 0) {
+          const refreshed = await this.root.gamesRepo.getAll()
+          runInAction(() => { this.list = refreshed })
+          await this.recalcPending()
+        }
+      })
+      .finally(() => {
+        this.detailsPromise = null
+        if (this.queuedForDetails.length) {
+          const queued = this.queuedForDetails
+          this.queuedForDetails = []
+          this.ensureDetails(queued)
+        }
+      })
   }
 
   async importJson(fileOrJson: File | unknown) {

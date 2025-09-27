@@ -2,11 +2,13 @@ import GamesRepository from '../../../infrastructure/repositories/gamesRepo'
 import EmbeddingsRepository from '../../../infrastructure/repositories/embeddingsRepo'
 import SettingsRepository, { DEFAULT_SETTINGS } from '../../../infrastructure/repositories/settingsRepo'
 import OpenAIClient from '../../../infrastructure/openai/OpenAIClient'
+import GamebrainClient from '../../../infrastructure/gamebrain/GamebrainClient'
 
 import SettingsService from '../../../application/services/SettingsService'
 import ImportService from '../../../application/services/ImportService'
 import EmbeddingService from '../../../application/services/EmbeddingService'
 import QueryService from '../../../application/services/QueryService'
+import GameDetailsService from '../../../application/services/GameDetailsService'
 
 // Stores (created later in this refactor)
 import SettingsStore from './SettingsStore'
@@ -18,6 +20,7 @@ export default class RootStore {
   readonly gamesRepo: GamesRepository
   readonly embeddingsRepo: EmbeddingsRepository
   readonly settingsRepo: SettingsRepository
+  readonly gamebrainClient: GamebrainClient
 
   // OpenAI client wired via accessors
   readonly openAI: OpenAIClient
@@ -27,6 +30,7 @@ export default class RootStore {
   readonly importService: ImportService
   readonly embeddingService: EmbeddingService
   readonly queryService: QueryService
+  readonly gameDetailsService: GameDetailsService
 
   // UI stores
   readonly settingsStore: SettingsStore
@@ -42,6 +46,7 @@ export default class RootStore {
     this.gamesRepo = new GamesRepository()
     this.embeddingsRepo = new EmbeddingsRepository()
     this.settingsRepo = new SettingsRepository()
+    this.gamebrainClient = new GamebrainClient()
 
     // In-memory mirrors used by OpenAIClient getters
     this.currentKey = undefined
@@ -61,10 +66,11 @@ export default class RootStore {
     this.importService = new ImportService(this.gamesRepo, this.embeddingsRepo)
     this.embeddingService = new EmbeddingService(this.embeddingsRepo, this.gamesRepo, this.openAI, this.settingsRepo)
     this.queryService = new QueryService(this.embeddingsRepo, this.gamesRepo, this.openAI)
+    this.gameDetailsService = new GameDetailsService(this.gamesRepo, this.gamebrainClient)
 
     // Stores
     this.settingsStore = new SettingsStore(this, this.settingsService, this.openAI)
-    this.libraryStore = new LibraryStore(this, this.importService, this.embeddingService)
+    this.libraryStore = new LibraryStore(this, this.importService, this.embeddingService, this.gameDetailsService)
     this.queryStore = new QueryStore(this, this.queryService)
   }
 
