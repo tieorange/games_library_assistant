@@ -9,20 +9,23 @@ import { sha256Hex } from '../../../infrastructure/vector/text'
 import GameDetailsService from '../../../application/services/GameDetailsService'
 import CloudSyncService from '../../../application/services/CloudSyncService'
 
-type Filters = { platform: 'All' | 'PS5' | 'PS4'; psPlus: boolean }
+type Filters = { platform: 'All' | 'PS5' | 'PS4'; psPlus: boolean; tag: string | null }
 type SortKey = 'title' | 'lastPlayed_desc' | 'purchased_desc'
 type Progress = { completed: number; total: number }
+
+const VIEW_STATE_STORAGE_KEY = 'gba:library:view'
 
 export default class LibraryStore {
   // Observables
   importing = false
   embeddingRunning = false
   progress: Progress = { completed: 0, total: 0 }
-  filters: Filters = { platform: 'All', psPlus: false }
+  filters: Filters = { platform: 'All', psPlus: false, tag: null }
   searchTerm = ''
   sort: SortKey = 'title'
   counts = { games: 0, embeddings: 0 }
   pending = 0
+  pendingIds: Set<string> = new Set()
   list: Game[] = []
   private detailsPromise: Promise<void> | null = null
   private queuedForDetails: Game[] = []
@@ -37,6 +40,7 @@ export default class LibraryStore {
     private readonly cloudSync: CloudSyncService
   ) {
     makeAutoObservable(this, { shown: false }, { autoBind: true })
+    this.loadPersistedViewState()
     this.refreshCounts()
     this.loadList()
     this.recalcPending()
@@ -47,6 +51,16 @@ export default class LibraryStore {
     let arr = this.list.slice()
     if (this.filters.platform !== 'All') arr = arr.filter(g => g.platform === this.filters.platform)
     if (this.filters.psPlus) arr = arr.filter(g => g.psPlus)
+    if (this.filters.tag) {
+      const tagLower = this.filters.tag.toLowerCase()
+      arr = arr.filter(g => {
+        const tags = new Set<string>()
+        g.tags?.forEach(t => t && tags.add(t.toLowerCase()))
+        g.details?.genres?.forEach(t => t && tags.add(t.toLowerCase()))
+        g.details?.features?.forEach(t => t && tags.add(t.toLowerCase()))
+        return tags.has(tagLower)
+      })
+    }
     const q = this.searchTerm.trim().toLowerCase()
     if (q) {
       const tokens = Array.from(new Set(q.split(/\s+/).filter(Boolean)))
@@ -82,12 +96,74 @@ export default class LibraryStore {
 
   setFilters(f: Partial<Filters>) {
     this.filters = { ...this.filters, ...f }
+    this.persistViewState()
   }
-  setSort(sort: SortKey) { this.sort = sort }
-  setSearch(term: string) { this.searchTerm = term }
+  setSort(sort: SortKey) {
+    this.sort = sort
+    this.persistViewState()
+  }
+  setSearch(term: string) {
+    this.searchTerm = term
+    this.persistViewState()
+  }
+  toggleTag(tag: string) {
+    const normalized = tag.trim()
+    if (!normalized) return
+    const current = this.filters.tag
+    this.filters = {
+      ...this.filters,
+      tag: current && current.toLowerCase() === normalized.toLowerCase() ? null : normalized,
+    }
+    this.persistViewState()
+  }
   resetFilters() {
-    this.filters = { platform: 'All', psPlus: false }
+    this.filters = { platform: 'All', psPlus: false, tag: null }
     this.searchTerm = ''
+    this.persistViewState()
+  }
+
+  get topTags(): { tag: string; count: number }[] {
+    const counts = new Map<string, { tag: string; count: number }>()
+    for (const game of this.list) {
+      const uniq = new Set<string>()
+      const allTags = [
+        ...(game.tags || []),
+        ...(game.details?.genres || []),
+      ]
+      for (const raw of allTags) {
+        if (!raw) continue
+        const normalized = raw.trim()
+        if (!normalized) continue
+        const key = normalized.toLowerCase()
+        if (uniq.has(key)) continue
+        uniq.add(key)
+        const entry = counts.get(key)
+        if (entry) entry.count += 1
+        else counts.set(key, { tag: normalized, count: 1 })
+      }
+    }
+    return Array.from(counts.values())
+      .sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag))
+      .slice(0, 12)
+  }
+
+  get platformCounts() {
+    let ps4 = 0, ps5 = 0
+    for (const g of this.list) {
+      if (g.platform === 'PS5') ps5 += 1
+      else if (g.platform === 'PS4') ps4 += 1
+    }
+    return { ps4, ps5 }
+  }
+
+  get psPlusCount() {
+    let total = 0
+    for (const g of this.list) if (g.psPlus) total += 1
+    return total
+  }
+
+  needsEmbedding(id: string) {
+    return this.pendingIds.has(id)
   }
 
   async loadList() {
@@ -117,7 +193,10 @@ export default class LibraryStore {
       }
       const res = await this.embeddingService.ensureMissingOrStale(map)
       if (res.ok) {
-        runInAction(() => { this.pending = res.value.ids.length })
+        runInAction(() => {
+          this.pending = res.value.ids.length
+          this.pendingIds = new Set(res.value.ids)
+        })
       }
     } catch {
       // ignore compute errors for pending
@@ -195,6 +274,7 @@ export default class LibraryStore {
       this.list = []
       this.counts = { games: 0, embeddings: 0 }
       this.pending = 0
+      this.pendingIds = new Set()
       this.progress = { completed: 0, total: 0 }
     })
     await this.syncRemote()
@@ -206,6 +286,47 @@ export default class LibraryStore {
     const res = await this.cloudSync.syncLocalToRemote(uid)
     if (!res.ok) {
       console.warn('Cloud sync push failed', res.message)
+    }
+  }
+
+  private loadPersistedViewState() {
+    if (typeof window === 'undefined') return
+    try {
+      const raw = window.localStorage.getItem(VIEW_STATE_STORAGE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw)
+      const platform = parsed?.platform === 'PS5' || parsed?.platform === 'PS4' ? parsed.platform : 'All'
+      const psPlus = !!parsed?.psPlus
+      const tag = typeof parsed?.tag === 'string' && parsed.tag.trim().length ? parsed.tag : null
+      const searchTerm = typeof parsed?.searchTerm === 'string' ? parsed.searchTerm : ''
+      const sort: SortKey = ['title', 'lastPlayed_desc', 'purchased_desc'].includes(parsed?.sort)
+        ? parsed.sort
+        : 'title'
+      runInAction(() => {
+        this.filters = { platform, psPlus, tag }
+        this.searchTerm = searchTerm
+        this.sort = sort
+      })
+    } catch {
+      // ignore invalid storage state
+    }
+  }
+
+  private persistViewState() {
+    if (typeof window === 'undefined') return
+    try {
+      window.localStorage.setItem(
+        VIEW_STATE_STORAGE_KEY,
+        JSON.stringify({
+          platform: this.filters.platform,
+          psPlus: this.filters.psPlus,
+          tag: this.filters.tag,
+          searchTerm: this.searchTerm,
+          sort: this.sort,
+        })
+      )
+    } catch {
+      // ignore quota/storage errors
     }
   }
 }

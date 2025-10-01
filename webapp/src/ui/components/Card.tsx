@@ -21,6 +21,7 @@ export type GameCardProps = {
   platform?: string
   storeUrl?: string
   tags?: string[]
+  description?: string
   footer?: React.ReactNode
   right?: React.ReactNode
   className?: string
@@ -32,6 +33,7 @@ export function Card({
   platform,
   storeUrl,
   tags = [],
+  description,
   footer,
   right,
   className,
@@ -124,6 +126,22 @@ export function Card({
                 )}
               </Stack>
             </Fade>
+          )}
+
+          {description && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{
+                mt: 0.5,
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+              }}
+            >
+              {description}
+            </Typography>
           )}
 
           {footer && (

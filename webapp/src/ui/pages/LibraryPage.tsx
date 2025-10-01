@@ -1,9 +1,10 @@
 import React from 'react'
 import { observer } from 'mobx-react-lite'
 import { Box, Button, Fade, Grid, IconButton, InputAdornment, Paper, Stack, TextField, Typography } from '@mui/material'
+import MuiChip from '@mui/material/Chip'
 import { FileDrop } from '../components/FileDrop'
 import { useToast } from '../state/toast'
-import { Chip } from '../components/Chip'
+import { Chip as FilterChip } from '../components/Chip'
 import { Select } from '../components/Select'
 import { Card } from '../components/Card'
 import { Progress } from '../components/Progress'
@@ -20,10 +21,15 @@ export const LibraryPage = observer(function LibraryPageImpl() {
   const { libraryStore } = useStores()
   const totalGames = libraryStore.list.length
   const shownGames = libraryStore.shown.length
+  const isLibraryEmpty = totalGames === 0
+  const { ps4, ps5 } = libraryStore.platformCounts
+  const psPlusTotal = libraryStore.psPlusCount
+  const activeTag = libraryStore.filters.tag
   const hasActiveFilters =
     libraryStore.filters.platform !== 'All' ||
     libraryStore.filters.psPlus ||
-    libraryStore.searchTerm.trim().length > 0
+    libraryStore.searchTerm.trim().length > 0 ||
+    !!activeTag
 
   async function handleFile(f: File) {
     try {
@@ -68,10 +74,10 @@ export const LibraryPage = observer(function LibraryPageImpl() {
         sx={{ p: { xs: 2.5, md: 3 }, borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2 }}
       >
         <Stack direction="row" flexWrap="wrap" gap={1.5} alignItems="center">
-          <Chip label="All" active={libraryStore.filters.platform === 'All'} onClick={() => libraryStore.setFilters({ platform: 'All' })} />
-          <Chip label="PS5" active={libraryStore.filters.platform === 'PS5'} onClick={() => libraryStore.setFilters({ platform: 'PS5' })} />
-          <Chip label="PS4" active={libraryStore.filters.platform === 'PS4'} onClick={() => libraryStore.setFilters({ platform: 'PS4' })} />
-          <Chip label="PS Plus" active={libraryStore.filters.psPlus} onClick={() => libraryStore.setFilters({ psPlus: !libraryStore.filters.psPlus })} />
+          <FilterChip label="All" active={libraryStore.filters.platform === 'All'} onClick={() => libraryStore.setFilters({ platform: 'All' })} />
+          <FilterChip label="PS5" active={libraryStore.filters.platform === 'PS5'} onClick={() => libraryStore.setFilters({ platform: 'PS5' })} />
+          <FilterChip label="PS4" active={libraryStore.filters.platform === 'PS4'} onClick={() => libraryStore.setFilters({ platform: 'PS4' })} />
+          <FilterChip label="PS Plus" active={libraryStore.filters.psPlus} onClick={() => libraryStore.setFilters({ psPlus: !libraryStore.filters.psPlus })} />
           <Box sx={{ flexGrow: 1 }} />
           <TextField
             value={libraryStore.searchTerm}
@@ -105,6 +111,22 @@ export const LibraryPage = observer(function LibraryPageImpl() {
             ]}
           />
         </Stack>
+
+        {libraryStore.topTags.length > 0 && (
+          <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+              Top genres & tags:
+            </Typography>
+            {libraryStore.topTags.map(({ tag, count }) => (
+              <FilterChip
+                key={tag}
+                label={`${tag} (${count})`}
+                active={!!activeTag && activeTag.toLowerCase() === tag.toLowerCase()}
+                onClick={() => libraryStore.toggleTag(tag)}
+              />
+            ))}
+          </Stack>
+        )}
 
         <Stack direction="row" flexWrap="wrap" spacing={2} alignItems="center">
           <Box sx={{ flexGrow: 1, minWidth: { xs: '100%', md: 320 } }}>
@@ -146,11 +168,92 @@ export const LibraryPage = observer(function LibraryPageImpl() {
         <Typography variant="body2" color="text.secondary">
           Showing {shownGames} of {totalGames} games
         </Typography>
+        {activeTag && (
+          <FilterChip
+            label={`Tag: ${activeTag}`}
+            active
+            onClick={() => libraryStore.toggleTag(activeTag)}
+          />
+        )}
         {hasActiveFilters && (
           <Button variant="text" size="small" onClick={resetFilters} startIcon={<ClearRoundedIcon />}>
             Clear filters
           </Button>
         )}
+      </Stack>
+
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Paper
+          variant="outlined"
+          sx={{
+            flex: 1,
+            minWidth: { xs: '100%', md: 160 },
+            p: 2,
+            borderRadius: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+          }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            PS5 titles
+          </Typography>
+          <Typography variant="h6">{ps5}</Typography>
+        </Paper>
+        <Paper
+          variant="outlined"
+          sx={{
+            flex: 1,
+            minWidth: { xs: '100%', md: 160 },
+            p: 2,
+            borderRadius: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+          }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            PS4 titles
+          </Typography>
+          <Typography variant="h6">{ps4}</Typography>
+        </Paper>
+        <Paper
+          variant="outlined"
+          sx={{
+            flex: 1,
+            minWidth: { xs: '100%', md: 160 },
+            p: 2,
+            borderRadius: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+          }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            PS Plus catalogued
+          </Typography>
+          <Typography variant="h6">{psPlusTotal}</Typography>
+        </Paper>
+        <Paper
+          variant="outlined"
+          sx={{
+            flex: 1,
+            minWidth: { xs: '100%', md: 160 },
+            p: 2,
+            borderRadius: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+            borderColor: theme => libraryStore.pending > 0 ? theme.palette.warning.light : theme.palette.divider,
+          }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            Needs embeddings
+          </Typography>
+          <Typography variant="h6" color={libraryStore.pending > 0 ? 'warning.main' : 'text.primary'}>
+            {libraryStore.pending}
+          </Typography>
+        </Paper>
       </Stack>
 
       <Grid container spacing={2.5}>
@@ -184,6 +287,19 @@ export const LibraryPage = observer(function LibraryPageImpl() {
                   platform={g.platform}
                   storeUrl={g.storeUrl}
                   tags={g.details?.genres || g.tags}
+                  description={g.details?.shortDescription}
+                  right={
+                    (libraryStore.needsEmbedding(g.id) || g.psPlus) && (
+                      <Stack spacing={0.5} alignItems="flex-end">
+                        {libraryStore.needsEmbedding(g.id) && (
+                          <MuiChip size="small" label="Needs embedding" color="warning" variant="outlined" />
+                        )}
+                        {g.psPlus && (
+                          <MuiChip size="small" label="PS Plus" color="secondary" variant="outlined" />
+                        )}
+                      </Stack>
+                    )
+                  }
                   footer={
                     <Typography variant="caption" color="text.secondary">
                       {g.librarySource} · {g.mediaType}
@@ -205,24 +321,40 @@ export const LibraryPage = observer(function LibraryPageImpl() {
               p: { xs: 3, md: 4 },
               borderRadius: 3,
               textAlign: 'center',
-              maxWidth: 520,
+              maxWidth: 560,
               mx: 'auto',
             }}
           >
-            <Typography variant="h6" gutterBottom>
-              No games match your filters
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Try adjusting the platform, PS Plus filter, or search term. You can also clear all filters below.
-            </Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="center">
-              <Button variant="contained" onClick={resetFilters} startIcon={<ClearRoundedIcon />}>
-                Clear filters
-              </Button>
-              <Button variant="outlined" onClick={() => libraryStore.setSearch('')}>
-                Reset search
-              </Button>
-            </Stack>
+            {isLibraryEmpty ? (
+              <>
+                <Typography variant="h6" gutterBottom>
+                  Your library is empty
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Import your <code>psn_games.json</code> export above to start building embeddings and running semantic queries.
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Tip: Drag &amp; drop the file anywhere in the import box, then kick off embeddings once complete.
+                </Typography>
+              </>
+            ) : (
+              <>
+                <Typography variant="h6" gutterBottom>
+                  No games match your filters
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Try adjusting the platform, PS Plus filter, tag, or search term. You can also clear all filters below.
+                </Typography>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="center">
+                  <Button variant="contained" onClick={resetFilters} startIcon={<ClearRoundedIcon />}>
+                    Clear filters
+                  </Button>
+                  <Button variant="outlined" onClick={() => libraryStore.setSearch('')}>
+                    Reset search
+                  </Button>
+                </Stack>
+              </>
+            )}
           </Paper>
         )}
     </Stack>

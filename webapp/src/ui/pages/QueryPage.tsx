@@ -1,9 +1,12 @@
 import React, { useEffect } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Alert, Box, Button, Checkbox, Fade, FormControlLabel, Paper, Slider, Stack, TextField, Typography } from '@mui/material'
+import MuiChip from '@mui/material/Chip'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import CancelRoundedIcon from '@mui/icons-material/CancelRounded'
 import FlashOnRoundedIcon from '@mui/icons-material/FlashOnRounded'
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
+import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import { Link as RouterLink } from 'react-router-dom'
 import { useToast } from '../state/toast'
 import { Card } from '../components/Card'
@@ -62,6 +65,8 @@ export const QueryPage = observer(function QueryPageImpl() {
   const results = queryStore.result?.matches || []
   const noMatches = !!meta && results.length === 0
   const elapsedLabel = meta ? (meta.elapsedMs >= 1000 ? `${(meta.elapsedMs / 1000).toFixed(1)}s` : `${meta.elapsedMs}ms`) : null
+  const history = queryStore.history
+  type HistoryItem = typeof history[number]
 
   async function onRun() {
     const res = await queryStore.run()
@@ -91,6 +96,13 @@ export const QueryPage = observer(function QueryPageImpl() {
     if (!queryStore.useAll) {
       queryStore.setUseAll(true)
     }
+    await onRun()
+  }
+
+  async function handleHistoryRun(entry: HistoryItem) {
+    if (queryStore.running) return
+    queryStore.applyHistory(entry)
+    if (!entry.question.trim()) return
     await onRun()
   }
 
@@ -179,6 +191,33 @@ export const QueryPage = observer(function QueryPageImpl() {
             ? `We’ll use all ${libraryStore.counts.embeddings} embeddings.`
             : `We’ll use up to ${Math.min(queryStore.K, libraryStore.counts.embeddings)} candidates from your available embeddings.`}
         </Typography>
+
+        {history.length > 0 && (
+          <Stack spacing={0.75}>
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              <HistoryRoundedIcon fontSize="small" color="action" />
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                Recent queries
+              </Typography>
+            </Stack>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {history.slice(0, 6).map(entry => (
+                <MuiChip
+                  key={`${entry.question}-${entry.timestamp}`}
+                  size="small"
+                  label={entry.question}
+                  onClick={() => {
+                    void handleHistoryRun(entry)
+                  }}
+                  onDelete={() => queryStore.removeHistoryEntry(entry.question)}
+                  deleteIcon={<ClearRoundedIcon fontSize="small" />}
+                  title={`${entry.question} • ${entry.useAll ? 'All embeddings' : `Top ${entry.k}`}`}
+                  sx={{ maxWidth: { xs: '100%', sm: 240 } }}
+                />
+              ))}
+            </Stack>
+          </Stack>
+        )}
       </Paper>
 
       {!settingsStore.apiKeyPresent && (
@@ -219,16 +258,62 @@ export const QueryPage = observer(function QueryPageImpl() {
 
       {meta && (
         <Fade in>
-          <Box>
-            <Typography variant="body2" fontWeight={600} color="text.primary">
-              {meta.mappedCount} {meta.mappedCount === 1 ? 'match' : 'matches'}
-              {elapsedLabel && ` in ${elapsedLabel}`}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Used {meta.kUsed} of {meta.embeddingsCount} embeddings • {meta.matchesTotal} model matches
-              {meta.unmappedCount > 0 && ` • ${meta.unmappedCount} unmatched filtered`}
-            </Typography>
-          </Box>
+          <Paper
+            variant="outlined"
+            sx={{
+              p: { xs: 1.5, md: 2 },
+              borderRadius: 3,
+              backgroundColor: theme => theme.palette.mode === 'light'
+                ? 'rgba(249,250,255,0.6)'
+                : 'rgba(19,23,33,0.6)',
+            }}
+          >
+            <Stack spacing={1}>
+              <Typography variant="body2" fontWeight={600} color="text.primary">
+                {meta.mappedCount} {meta.mappedCount === 1 ? 'match' : 'matches'}
+                {elapsedLabel && ` in ${elapsedLabel}`}
+              </Typography>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <MuiChip
+                  size="small"
+                  label={meta.useAll ? 'Mode: all embeddings' : `Mode: top ${meta.kRequested}`}
+                  color="primary"
+                  variant="outlined"
+                />
+                <MuiChip
+                  size="small"
+                  label={`Used ${meta.kUsed}/${meta.embeddingsCount} embeddings`}
+                  variant="outlined"
+                />
+                <MuiChip
+                  size="small"
+                  label={`Model matches ${meta.matchesTotal}`}
+                  variant="outlined"
+                />
+                {meta.unmappedCount > 0 && (
+                  <MuiChip
+                    size="small"
+                    label={`${meta.unmappedCount} unmatched filtered`}
+                    color="warning"
+                    variant="outlined"
+                  />
+                )}
+                {elapsedLabel && (
+                  <MuiChip size="small" label={`Elapsed ${elapsedLabel}`} variant="outlined" />
+                )}
+                <MuiChip
+                  size="small"
+                  label={`Reasoning: ${settingsStore.models.reasoningModel}`}
+                  variant="outlined"
+                />
+                <MuiChip
+                  size="small"
+                  label={`Embedding: ${settingsStore.models.embeddingModel}`}
+                  variant="outlined"
+                />
+              </Stack>
+            </Stack>
+          </Paper>
         </Fade>
       )}
 
@@ -245,6 +330,7 @@ export const QueryPage = observer(function QueryPageImpl() {
             platform={r.game.platform}
             storeUrl={r.game.storeUrl}
             tags={r.game.details?.genres || r.game.tags}
+            description={r.game.details?.shortDescription}
             right={
               <Box sx={{ width: 140 }}>
                 <ScoreBar value={r.score} />
