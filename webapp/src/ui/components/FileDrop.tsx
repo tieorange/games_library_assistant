@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { alpha } from '@mui/material/styles'
 import { Box, Button, Stack, Typography, useTheme } from '@mui/material'
 import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded'
@@ -11,6 +11,7 @@ export function FileDrop({ onFile }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [isOver, setIsOver] = useState(false)
   const theme = useTheme()
+  const inputId = useMemo(() => 'file-input-' + Math.random().toString(36).slice(2), [])
 
   const handleFiles = (files: FileList | null) => {
     if (files?.[0]) {
@@ -65,6 +66,7 @@ export function FileDrop({ onFile }: Props) {
       }}
     >
       <input
+        id={inputId}
         ref={inputRef}
         type="file"
         accept="application/json"
@@ -76,9 +78,11 @@ export function FileDrop({ onFile }: Props) {
         <Typography variant="body2" color="text.secondary">
           Drag and drop <strong>psn_games.json</strong> here or browse your files
         </Typography>
-        <Button variant="outlined" size="small" onClick={handleBrowseClick}>
-          Choose File
-        </Button>
+        <label htmlFor={inputId}>
+          <Button variant="outlined" size="small" onClick={handleBrowseClick} aria-label="Import files">
+            Choose File
+          </Button>
+        </label>
       </Stack>
     </Box>
   )

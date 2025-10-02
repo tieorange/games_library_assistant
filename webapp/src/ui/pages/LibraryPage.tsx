@@ -7,6 +7,7 @@ import { useToast } from '../state/toast'
 import { Chip as FilterChip } from '../components/Chip'
 import { Select } from '../components/Select'
 import { Card } from '../components/Card'
+import { VirtualGrid } from '../components/VirtualGrid'
 import { Progress } from '../components/Progress'
 import { Skeleton } from '../components/Skeleton'
 import type { Game } from '../../domain/types'
@@ -71,7 +72,17 @@ export const LibraryPage = observer(function LibraryPageImpl() {
     <Stack spacing={3}>
       <Paper
         elevation={1}
-        sx={{ p: { xs: 2.5, md: 3 }, borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2 }}
+        sx={{
+          p: { xs: 2.5, md: 3 },
+          borderRadius: 3,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          position: 'sticky',
+          top: 0,
+          zIndex: theme => theme.zIndex.appBar,
+          bgcolor: 'background.default',
+        }}
       >
         <Stack direction="row" flexWrap="wrap" gap={1.5} alignItems="center">
           <FilterChip label="All" active={libraryStore.filters.platform === 'All'} onClick={() => libraryStore.setFilters({ platform: 'All' })} />
@@ -80,6 +91,8 @@ export const LibraryPage = observer(function LibraryPageImpl() {
           <FilterChip label="PS Plus" active={libraryStore.filters.psPlus} onClick={() => libraryStore.setFilters({ psPlus: !libraryStore.filters.psPlus })} />
           <Box sx={{ flexGrow: 1 }} />
           <TextField
+            id="library-search"
+            label="Search"
             value={libraryStore.searchTerm}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) => libraryStore.setSearch(event.target.value)}
             placeholder="Search title, tags, genres…"

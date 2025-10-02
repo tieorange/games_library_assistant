@@ -1,6 +1,6 @@
 import type { Game, GameDetails } from '../../domain/types'
 import GamesRepository from '../../infrastructure/repositories/gamesRepo'
-import GamebrainClient, { type GamebrainGame } from '../../infrastructure/gamebrain/GamebrainClient'
+import GamebrainClient, { type GamebrainGame, hasGamebrainKey } from '../../infrastructure/gamebrain/GamebrainClient'
 import { normalizeText } from '../../infrastructure/vector/text'
 
 const CACHE_STORAGE_KEY = 'gba:gamebrain:cache'
@@ -24,6 +24,8 @@ export type CachedGamebrainPayload = {
   platforms?: string[]
 }
 
+const requestedIds = new Set<string>()
+
 export default class GameDetailsService {
   constructor(
     private readonly gamesRepo: GamesRepository,
@@ -35,6 +37,9 @@ export default class GameDetailsService {
     opts: { force?: boolean; signal?: AbortSignal } = {}
   ): Promise<number> {
     if (!games.length) return 0
+    // Gate outbound calls if no key configured
+    if (!hasGamebrainKey()) return 0
+
     const updates: Game[] = []
     let cache = this.loadCache()
 
@@ -53,6 +58,12 @@ export default class GameDetailsService {
           continue
         }
       }
+
+      // Dedupe within session (in-flight or completed)
+      if (requestedIds.has(game.id)) {
+        continue
+      }
+      requestedIds.add(game.id)
 
       const res = await this.client.searchGames(game.title, { limit: 5, signal: opts.signal })
       if (!res.ok) {

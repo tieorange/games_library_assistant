@@ -1,8 +1,10 @@
 import type { Result } from '../../domain/types'
+import { logger } from '../logging/logger'
 
 const DEFAULT_BASE_URL = 'https://api.gamebrain.co/v1/games'
 const DEFAULT_TIMEOUT_MS = 10_000
-const API_KEY = '3f62e3efb50a40368b672e19353672cd'
+// Read key from Vite env; if absent, gating will short-circuit requests
+const ENV_GAMEBRAIN_KEY = (import.meta as any)?.env?.VITE_GAMEBRAIN_KEY as string | undefined
 
 export type GamebrainPlatform = {
   value?: string
@@ -45,11 +47,17 @@ export type GamebrainSearchResponse = {
   results: GamebrainGame[]
 }
 
+export function hasGamebrainKey(): boolean {
+  return typeof ENV_GAMEBRAIN_KEY === 'string' && ENV_GAMEBRAIN_KEY.trim().length > 0
+}
+
+let warnedNoKey = false
+
 export default class GamebrainClient {
   constructor(
     private readonly baseUrl: string = DEFAULT_BASE_URL,
     private readonly timeoutMs: number = DEFAULT_TIMEOUT_MS,
-    private readonly apiKey: string = API_KEY
+    private readonly apiKey: string = ENV_GAMEBRAIN_KEY || ''
   ) {}
 
   async searchGames(
@@ -62,6 +70,15 @@ export default class GamebrainClient {
 
     if (typeof fetch !== 'function') {
       return { ok: false, code: 'UNSUPPORTED', message: 'Fetch API unavailable' }
+    }
+
+    // Gate: avoid network spam if no key is configured
+    if (!hasGamebrainKey()) {
+      if (!warnedNoKey) {
+        warnedNoKey = true
+        logger.warn('Gamebrain key not configured; skipping enrichment requests.')
+      }
+      return { ok: true, value: [] }
     }
 
     const limit = Math.min(Math.max(opts.limit ?? 5, 1), 10)

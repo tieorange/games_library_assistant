@@ -42,6 +42,8 @@ export default class QueryStore {
   setQuestion(q: string) { this.question = q }
   setUseAll(v: boolean) { this.useAll = v }
   setK(v: number) { this.K = Math.max(1, Math.min(100, Math.floor(v))) }
+  setRunning(value: boolean) { this.running = value }
+  setResult(value: { matches: Match[]; meta: Meta } | null) { this.result = value }
   applyHistory(entry: HistoryEntry) {
     runInAction(() => {
       this.question = entry.question
@@ -58,31 +60,38 @@ export default class QueryStore {
 
   async run() {
     if (!isOnline()) {
-      this.error = 'You are offline. Connect to the internet to run a query.'
+      runInAction(() => {
+        this.error = 'You are offline. Connect to the internet to run a query.'
+      })
       return { ok: false as const, code: 'OFFLINE', message: this.error }
     }
     // Gate on key
     const s = await this.root.settingsRepo.get()
     if (!s.apiKey) {
-      this.error = 'OpenAI API key missing. Set it in Settings.'
+      runInAction(() => {
+        this.error = 'OpenAI API key missing. Set it in Settings.'
+      })
       return { ok: false as const, code: 'NO_API_KEY', message: this.error }
     }
     try {
-      this.running = true
-      this.canceled = false
-      this.result = null
-      this.error = null
-      this.ac = new AbortController()
-      const out = await this.queryService.runQuery(this.question, this.K, { useAll: this.useAll }, this.ac.signal)
+      runInAction(() => {
+        this.setRunning(true)
+        this.canceled = false
+        this.setResult(null)
+        this.error = null
+        this.ac = new AbortController()
+      })
+      const ac = this.ac!
+      const out = await this.queryService.runQuery(this.question, this.K, { useAll: this.useAll }, ac.signal)
       if (!out.ok) {
-        if (this.ac.signal.aborted) {
+        if (ac.signal.aborted) {
           runInAction(() => { this.canceled = true })
           return { ok: false as const, code: 'CANCELED', message: 'Canceled' }
         }
         runInAction(() => { this.error = out.message || 'Query failed' })
         return out
       }
-      runInAction(() => { this.result = out.value })
+      runInAction(() => { this.setResult(out.value) })
       this.addToHistory({
         question: this.question.trim(),
         timestamp: Date.now(),
@@ -91,7 +100,7 @@ export default class QueryStore {
       })
       return out
     } finally {
-      runInAction(() => { this.running = false; this.ac = null })
+      runInAction(() => { this.setRunning(false); this.ac = null })
     }
   }
 

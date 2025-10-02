@@ -27,26 +27,32 @@ export type GameCardProps = {
   className?: string
 }
 
-export function Card({
-  title,
-  imageUrl,
-  platform,
-  storeUrl,
-  tags = [],
-  description,
-  footer,
-  right,
-  className,
-}: GameCardProps) {
+const CardInner: React.ForwardRefRenderFunction<HTMLDivElement, GameCardProps> = function Card(
+  {
+    title,
+    imageUrl,
+    platform,
+    storeUrl,
+    tags = [],
+    description,
+    footer,
+    right,
+    className,
+  }: GameCardProps,
+  ref
+) {
   const theme = useTheme()
 
   return (
     <Grow in timeout={320} appear>
       <Paper
+        ref={ref}
         elevation={2}
         className={className}
         sx={{
           display: 'flex',
+          flexDirection: 'column',
+          height: '100%',
           gap: 2,
           p: { xs: 2, sm: 2.5 },
           borderRadius: 3,
@@ -55,9 +61,15 @@ export function Card({
               ? 'linear-gradient(135deg, rgba(255,255,255,0.9), rgba(245,247,255,0.6))'
               : 'linear-gradient(135deg, rgba(23,27,39,0.95), rgba(28,34,48,0.7))',
           boxShadow: theme.shadows[2],
+          transition: 'transform 120ms ease, box-shadow 120ms ease',
           '&:hover': {
+            transform: 'translateY(-2px)',
             boxShadow: theme.shadows[6],
             backgroundColor: alpha(theme.palette.background.paper, 0.9),
+          },
+          '&:focus-within': {
+            outline: theme => `2px solid ${theme.palette.primary.main}`,
+            outlineOffset: 2,
           },
         }}
       >
@@ -66,8 +78,8 @@ export function Card({
             position: 'relative',
             borderRadius: 2,
             overflow: 'hidden',
-            width: { xs: 92, sm: 112 },
-            height: { xs: 92, sm: 112 },
+            width: '100%',
+            height: 180,
             flexShrink: 0,
             background: alpha(theme.palette.divider, 0.18),
           }}
@@ -135,7 +147,7 @@ export function Card({
               sx={{
                 mt: 0.5,
                 display: '-webkit-box',
-                WebkitLineClamp: 2,
+                WebkitLineClamp: 3,
                 WebkitBoxOrient: 'vertical',
                 overflow: 'hidden',
               }}
@@ -154,3 +166,6 @@ export function Card({
     </Grow>
   )
 }
+
+const CardBase = React.forwardRef(CardInner)
+export const Card = React.memo(CardBase)
